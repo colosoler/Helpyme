@@ -27,6 +27,7 @@ pagar).
 | [0008](./0008-autenticacion-better-auth.md) | Better Auth con modelo de organizaciones | Aceptada |
 | [0009](./0009-sin-agregacion-bancaria.md) | Sin agregación bancaria automática en v1 | Aceptada |
 | [0010](./0010-modelo-llm-gemini.md) | Google Gemini Flash con *function calling* validado | Aceptada |
+| [0015](./0015-vercel-ai-sdk.md) | Vercel AI SDK como cliente del LLM (precisa a 0010) | Aceptada |
 
 ## Estados posibles
 
