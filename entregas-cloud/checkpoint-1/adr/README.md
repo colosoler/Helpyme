@@ -27,6 +27,7 @@ pagar).
 | [0008](./0008-autenticacion-better-auth.md) | Better Auth con modelo de organizaciones | Aceptada |
 | [0009](./0009-sin-agregacion-bancaria.md) | Sin agregación bancaria automática en v1 | Aceptada |
 | [0010](./0010-modelo-llm-gemini.md) | Google Gemini Flash con *function calling* validado | Aceptada |
+| [0016](./0016-contratos-zod-y-capas.md) | Contratos Zod compartidos y capas fijas en la API (precisa a 0001) | Aceptada |
 
 ## Estados posibles
 
