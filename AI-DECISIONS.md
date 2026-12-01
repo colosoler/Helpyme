@@ -237,3 +237,28 @@ Como riesgos pendientes, los tests todavía se ejecutan en Node y no en workerd,
     permiso: no verificó si el tablero existe.
 - **Validación y corrección humana:** pendiente. La escribe y la firma quien
   revise el PR de este plan.
+
+## 2026-12-01 — Vercel AI SDK como cliente del LLM (ADR-0015)
+
+- **Problema abordado:** el frente D (orquestador, chat con streaming y chat
+  del frontend) es el de más riesgo del Checkpoint 2, y con `@google/genai`
+  había que escribir a mano el bucle de herramientas y el protocolo de
+  streaming.
+- **Prompt / Herramienta:** Claude Code (Claude Opus 5.5). *«Para
+  facilitar el cambio entre modelos de IA se opta por utilizar la herramienta
+  Vercel AI SDK»*. La IA recomendó adoptarlo y el
+  integrante lo aprobó.
+- **Código / Arquitectura generada:** ADR-0015, que precisa a ADR-0010 (mismo
+  modelo, cambia el cliente). Se actualizaron el índice de ADR y el stack del
+  README. No se generó código de producto ni se instalaron dependencias: eso
+  queda para #27.
+- **Riesgos señalados por la IA:**
+  - **El modo `VALIDATED` de Gemini puede no estar disponible desde
+    `@ai-sdk/google`.** La validación del esquema pasaría de la decodificación
+    del proveedor al servidor. La IA no lo verificó; queda como comprobación
+    obligatoria de #27.
+  - Los nombres de la API del SDK (`streamText`, `stopWhen`,
+    `toUIMessageStreamResponse`, `useChat`) son los de la versión mayor
+    vigente según la IA; hay que confirmarlos al instalarlo.
+- **Validación y corrección humana:** pendiente. La escribe y la firma quien
+  revise el PR de este ADR.
