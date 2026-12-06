@@ -276,3 +276,20 @@ Como riesgos pendientes, los tests todavía se ejecutan en Node y no en workerd,
     la 1), no el índice de la fila de datos.
 - **Validación y corrección humana:** pendiente. La escribe y la firma quien
   revise el PR.
+- **Correcciones tras la revisión del PR:** el revisor ejecutó casos puntuales
+  del parser y encontró cinco problemas; se corrigieron con Claude Code y cada
+  uno tiene su test:
+  - Una fila con más o menos celdas que el encabezado se rechaza con su número
+    de línea (`05/01/2026,Venta,1,50` ya no se lee como `1.00`); un encabezado
+    con una columna requerida repetida rechaza el archivo.
+  - Un archivo que termina dentro de comillas devuelve un error estructural con
+    la línea donde empezó el registro, en vez de tragarse las filas siguientes.
+  - En formatos débito/crédito la columna fija el sentido: el débito se guarda
+    negativo aunque venga como `-1.500,00` o `(1.500,00)`, y `$ 0,00` cuenta
+    como vacío porque se normaliza antes de decidir. El signo de la celda no
+    indica reversiones en este tipo de formato.
+  - `U$S`, `USD`, `US$`, `EUR` y similares se rechazan por fila; `ARS` y `$`
+    se aceptan.
+  - La cuenta de destino entra en el `hash_dedup` (`procesarExtracto` ahora
+    recibe `cuentaId`), sin cambiar el índice `(empresa_id, hash_dedup)`.
+    Actualizado `03-modelo-datos` §3.2.

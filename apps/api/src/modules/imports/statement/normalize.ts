@@ -56,12 +56,17 @@ export type SeparadorDecimal = "," | ".";
 
 const MAX_DIGITOS_ENTEROS = 12; // numeric(14, 2)
 
+const PREFIJO_PESOS = /^(ARS|\$)\s*/i;
+const MONEDA_EXTRANJERA = /U\$S|US\$|USD|EUR|€|R\$|BRL/i;
+
 /**
  * Convierte un importe a string decimal canónico con dos decimales:
  * `"-1.234,5"` → `"-1234.50"`.
  *
  * Acepta signo `-` adelante o atrás, paréntesis contables `(1.234,56)`, el
- * símbolo `$` o `ARS`, espacios y separadores de miles. Rechaza más de dos
+ * símbolo `$` o `ARS`, espacios y separadores de miles. Rechaza marcadores de
+ * moneda extranjera (`U$S`, `USD`, `US$`, `EUR`, `€`): el MVP opera solo en
+ * pesos y quitar el prefijo sumaría dólares a pesos. Rechaza más de dos
  * decimales en lugar de redondear: un redondeo silencioso es un total que no
  * cierra contra el banco.
  */
@@ -76,7 +81,9 @@ export function normalizarMonto(valor: string, decimal: SeparadorDecimal): Resul
     texto = texto.slice(1, -1).trim();
   }
 
-  texto = texto.replace(/^(ARS|U\$S|\$)\s*/i, "").trim();
+  if (MONEDA_EXTRANJERA.test(texto)) return error(`moneda no soportada, solo pesos: «${valor.trim()}»`);
+
+  texto = texto.replace(PREFIJO_PESOS, "").trim();
 
   if (texto.startsWith("-")) {
     negativo = !negativo;
@@ -88,7 +95,7 @@ export function normalizarMonto(valor: string, decimal: SeparadorDecimal): Resul
     texto = texto.slice(1).trim();
   }
 
-  texto = texto.replace(/^(ARS|U\$S|\$)\s*/i, "").trim();
+  texto = texto.replace(PREFIJO_PESOS, "").trim();
 
   const miles = decimal === "," ? "." : ",";
   const patron =
@@ -119,28 +126,36 @@ export function normalizarMonto(valor: string, decimal: SeparadorDecimal): Resul
 }
 
 /**
- * Suma un crédito y resta un débito, para extractos con dos columnas.
- * Exactamente una de las dos tiene que tener valor.
+ * Monto de un extracto con dos columnas. La columna indica el sentido: el
+ * débito se guarda negativo y el crédito positivo, sin importar el signo o los
+ * paréntesis con que el banco escriba la cifra. Exactamente una de las dos
+ * tiene que tener un importe distinto de cero.
+ *
+ * Convención: en este tipo de formato el signo de la celda no indica
+ * reversiones. Un banco que lo use así necesita su propio formato y su test.
  */
 export function montoDesdeDebitoCredito(
   debito: string,
   credito: string,
   decimal: SeparadorDecimal,
 ): Resultado<string> {
-  const d = debito.trim();
-  const c = credito.trim();
-  const dVacio = d === "" || /^0+([.,]0+)?$/.test(d);
-  const cVacio = c === "" || /^0+([.,]0+)?$/.test(c);
+  const leer = (v: string): Resultado<string | null> => {
+    if (v.trim() === "") return ok(null);
+    const r = normalizarMonto(v, decimal);
+    if (!r.ok) return r;
+    const absoluto = r.valor.replace(/^-/, "");
+    return ok(absoluto === "0.00" ? null : absoluto);
+  };
 
-  if (dVacio && cVacio) return error("la fila no tiene débito ni crédito");
-  if (!dVacio && !cVacio) return error("la fila tiene débito y crédito a la vez");
+  const d = leer(debito);
+  if (!d.ok) return d;
+  const c = leer(credito);
+  if (!c.ok) return c;
 
-  if (!cVacio) return normalizarMonto(c, decimal);
+  if (d.valor === null && c.valor === null) return error("la fila no tiene débito ni crédito");
+  if (d.valor !== null && c.valor !== null) return error("la fila tiene débito y crédito a la vez");
 
-  const r = normalizarMonto(d, decimal);
-  if (!r.ok) return r;
-  // Un débito se informa en positivo en el extracto; en Helpyme es un egreso.
-  return ok(r.valor.startsWith("-") ? r.valor.slice(1) : `-${r.valor}`);
+  return c.valor !== null ? ok(c.valor) : ok(`-${d.valor}`);
 }
 
 // ---------------------------------------------------------------------------

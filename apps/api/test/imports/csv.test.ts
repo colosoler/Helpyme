@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detectarSeparador, parsearCsv } from "../../src/modules/imports/statement";
+import { detectarSeparador, ErrorEstructuralCsv, parsearCsv } from "../../src/modules/imports/statement";
 
 describe("detectarSeparador", () => {
   it("detecta punto y coma", () => {
@@ -48,5 +48,11 @@ describe("parsearCsv", () => {
       "@cmd",
       '=HYPERLINK("http://x")',
     ]);
+  });
+
+  it("lanza un error estructural si el archivo termina dentro de comillas", () => {
+    const texto = 'a;b\n1;2\n"sin cerrar;3\n4;5\n';
+    expect(() => parsearCsv(texto, ";")).toThrow(ErrorEstructuralCsv);
+    expect(() => parsearCsv(texto, ";")).toThrow(/línea 3/);
   });
 });

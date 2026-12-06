@@ -1,4 +1,4 @@
-export { detectarSeparador, parsearCsv, type LineaCsv, type Separador } from "./csv";
+export { detectarSeparador, ErrorEstructuralCsv, parsearCsv, type LineaCsv, type Separador } from "./csv";
 export {
   crearFormatoGenerico,
   detectarFormato,
@@ -6,6 +6,7 @@ export {
   mapearColumnas,
   type ColumnasMonto,
   type FormatoExtracto,
+  type MapeoColumnas,
 } from "./formats";
 export { calcularHashDedup, numerarOcurrencias, type ClaveMovimiento } from "./hash";
 export {
@@ -20,5 +21,6 @@ export {
   type FilaInvalida,
   type FilaProcesada,
   type FilaValida,
+  type OpcionesExtracto,
   type ResultadoExtracto,
 } from "./process";

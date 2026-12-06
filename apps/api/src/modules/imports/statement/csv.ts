@@ -18,6 +18,18 @@ export interface LineaCsv {
 
 const BOM = "﻿";
 
+/** El archivo no se puede leer como CSV, por ejemplo por una comilla sin cerrar. */
+export class ErrorEstructuralCsv extends Error {
+  constructor(
+    mensaje: string,
+    /** Línea donde empieza el registro con el problema. */
+    readonly linea: number,
+  ) {
+    super(mensaje);
+    this.name = "ErrorEstructuralCsv";
+  }
+}
+
 /**
  * Elige el separador contando `,` y `;` fuera de comillas en la primera línea
  * no vacía. Ante empate gana `;`, que es el habitual en extractos argentinos
@@ -46,7 +58,11 @@ export function detectarSeparador(texto: string): Separador {
   return comas > puntoYComa ? "," : ";";
 }
 
-/** Parsea el texto completo. Las líneas vacías se omiten. */
+/**
+ * Parsea el texto completo. Las líneas vacías se omiten. Lanza
+ * `ErrorEstructuralCsv` si el archivo termina dentro de un campo entre
+ * comillas: cerrar el registro igual tragaría las filas siguientes.
+ */
 export function parsearCsv(texto: string, separador: Separador = detectarSeparador(texto)): LineaCsv[] {
   const fuente = texto.startsWith(BOM) ? texto.slice(1) : texto;
   const registros: LineaCsv[] = [];
@@ -98,6 +114,12 @@ export function parsearCsv(texto: string, separador: Separador = detectarSeparad
     }
   }
 
+  if (enComillas) {
+    throw new ErrorEstructuralCsv(
+      `comilla sin cerrar en el registro que empieza en la línea ${inicioRegistro}`,
+      inicioRegistro,
+    );
+  }
   if (celda !== "" || celdas.length > 0) cerrarRegistro();
 
   return registros;

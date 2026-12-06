@@ -1,4 +1,4 @@
-import { parsearCsv } from "./csv";
+import { ErrorEstructuralCsv, parsearCsv, type LineaCsv } from "./csv";
 import { detectarFormato, mapearColumnas, type FormatoExtracto, type MapaColumnas } from "./formats";
 import { calcularHashDedup, numerarOcurrencias } from "./hash";
 import {
@@ -38,30 +38,56 @@ export type ResultadoExtracto =
   | { ok: true; formato: FormatoExtracto; filas: FilaProcesada[] }
   | { ok: false; error: string };
 
-function conFormato(
-  formato: FormatoExtracto,
-  encabezado: readonly string[],
-): { formato: FormatoExtracto; columnas: MapaColumnas } | null {
-  const columnas = mapearColumnas(formato, encabezado);
-  return columnas ? { formato, columnas } : null;
+const ERROR_COLUMNAS = "no se reconocen las columnas de fecha, monto y descripción en el encabezado";
+
+export interface OpcionesExtracto {
+  /** Cuenta de destino del import: entra en el `hash_dedup`. */
+  cuentaId: string;
+  /** Formato a usar; si falta, se detecta por el encabezado. */
+  formato?: FormatoExtracto;
 }
 
-export async function procesarExtracto(texto: string, formato?: FormatoExtracto): Promise<ResultadoExtracto> {
-  const lineas = parsearCsv(texto);
+export async function procesarExtracto(texto: string, opciones: OpcionesExtracto): Promise<ResultadoExtracto> {
+  const { cuentaId, formato } = opciones;
+
+  let lineas: LineaCsv[];
+  try {
+    lineas = parsearCsv(texto);
+  } catch (e) {
+    if (e instanceof ErrorEstructuralCsv) return { ok: false, error: e.message };
+    throw e;
+  }
   const [encabezado, ...datos] = lineas;
   if (!encabezado) return { ok: false, error: "el archivo está vacío" };
 
-  const detectado = formato ? conFormato(formato, encabezado.celdas) : detectarFormato(encabezado.celdas);
-  if (!detectado) {
-    return { ok: false, error: "no se reconocen las columnas de fecha, monto y descripción en el encabezado" };
+  let detectado: { formato: FormatoExtracto; columnas: MapaColumnas };
+  if (formato) {
+    const r = mapearColumnas(formato, encabezado.celdas);
+    if (!r.ok) return { ok: false, error: r.motivo === "ambiguo" ? r.error : ERROR_COLUMNAS };
+    detectado = { formato, columnas: r.columnas };
+  } else {
+    const r = detectarFormato(encabezado.celdas);
+    if (!r) return { ok: false, error: ERROR_COLUMNAS };
+    if (!r.ok) return { ok: false, error: r.error };
+    detectado = r;
   }
   const { formato: elegido, columnas } = detectado;
+  const cantidadColumnas = encabezado.celdas.length;
 
   const parciales: Array<
     | { ok: true; numeroFila: number; fecha: string; monto: string; descripcion: string; clave: string }
     | FilaInvalida
   > = datos.map(({ linea, celdas }) => {
-    const celda = (i: number) => celdas[i] ?? "";
+    // Una celda de más o de menos suele ser un importe con coma decimal sin
+    // comillas: leer la fila igual tomaría un monto equivocado.
+    if (celdas.length !== cantidadColumnas) {
+      return {
+        ok: false,
+        numeroFila: linea,
+        error: `la fila tiene ${celdas.length} columnas y el encabezado ${cantidadColumnas}`,
+      };
+    }
+    const celda = (i: number) => celdas[i]!;
 
     const fecha = normalizarFecha(celda(columnas.fecha), elegido.formatoFecha);
     if (!fecha.ok) return { ok: false, numeroFila: linea, error: fecha.error };
@@ -88,11 +114,11 @@ export async function procesarExtracto(texto: string, formato?: FormatoExtracto)
 
   const validas = parciales.filter((f) => f.ok);
   const ocurrencias = numerarOcurrencias(
-    validas.map((f) => ({ fecha: f.fecha, monto: f.monto, descripcion: f.clave })),
+    validas.map((f) => ({ cuentaId, fecha: f.fecha, monto: f.monto, descripcion: f.clave })),
   );
   const hashes = await Promise.all(
     validas.map((f, i) =>
-      calcularHashDedup({ fecha: f.fecha, monto: f.monto, descripcion: f.clave }, ocurrencias[i]!),
+      calcularHashDedup({ cuentaId, fecha: f.fecha, monto: f.monto, descripcion: f.clave }, ocurrencias[i]!),
     ),
   );
   const hashPorFila = new Map(validas.map((f, i) => [f.numeroFila, hashes[i]!]));

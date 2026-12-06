@@ -13,10 +13,13 @@ import {
  * real anonimizado: se suman con su formato en FORMATOS_CONOCIDOS.
  */
 
+const CUENTA = "00000000-0000-4000-8000-000000000001";
+const OTRA_CUENTA = "00000000-0000-4000-8000-000000000002";
+
 const validas = (filas: FilaProcesada[]) => filas.filter((f): f is FilaValida => f.ok);
 
-async function procesar(texto: string) {
-  const r = await procesarExtracto(texto);
+async function procesar(texto: string, cuentaId = CUENTA) {
+  const r = await procesarExtracto(texto, { cuentaId });
   if (!r.ok) throw new Error(r.error);
   return r.filas;
 }
@@ -62,12 +65,12 @@ describe("procesarExtracto", () => {
   });
 
   it("falla si el encabezado no tiene las columnas necesarias", async () => {
-    const r = await procesarExtracto("dia;importe\n01/01/2026;10");
+    const r = await procesarExtracto("dia;importe\n01/01/2026;10", { cuentaId: CUENTA });
     expect(r.ok).toBe(false);
   });
 
   it("falla con un archivo vacío", async () => {
-    expect((await procesarExtracto("")).ok).toBe(false);
+    expect((await procesarExtracto("", { cuentaId: CUENTA })).ok).toBe(false);
   });
 
   it("acepta un formato genérico configurado con débito y crédito", async () => {
@@ -83,13 +86,42 @@ describe("procesarExtracto", () => {
     const r = await procesarExtracto(
       "Fecha Mov.;Concepto;Débito;Crédito;Saldo\n" +
         "02/01/2026;Comisión mantenimiento;1.200,00;;98.800,00\n" +
-        "03/01/2026;Acreditación ventas;;5.000,00;103.800,00\n",
-      formato,
+        "03/01/2026;Acreditación ventas;;5.000,00;103.800,00\n" +
+        "04/01/2026;Débito con signo;-1.500,00;;102.300,00\n" +
+        "05/01/2026;Débito entre paréntesis;(1.500,00);;100.800,00\n" +
+        "06/01/2026;Crédito con débito en cero;$ 0,00;700,00;101.500,00\n",
+      { cuentaId: CUENTA, formato },
     );
     expect(r.ok && r.filas).toMatchObject([
       { ok: true, monto: "-1200.00" },
       { ok: true, monto: "5000.00" },
+      { ok: true, monto: "-1500.00" },
+      { ok: true, monto: "-1500.00" },
+      { ok: true, monto: "700.00" },
     ]);
+  });
+
+  it("rechaza una fila con más columnas que el encabezado, como un importe con coma sin comillas", async () => {
+    const filas = await procesar('fecha,descripcion,monto\n05/01/2026,Venta,1,50\n05/01/2026,Venta,"1,50"\n');
+    expect(filas[0]).toMatchObject({ ok: false, numeroFila: 2, error: expect.stringContaining("4 columnas") });
+    expect(filas[1]).toMatchObject({ ok: true, numeroFila: 3, monto: "1.50" });
+  });
+
+  it("rechaza una fila con menos columnas que el encabezado", async () => {
+    const filas = await procesar("fecha;descripcion;monto\n05/01/2026;Venta\n");
+    expect(filas[0]).toMatchObject({ ok: false, numeroFila: 2, error: expect.stringContaining("2 columnas") });
+  });
+
+  it("rechaza un encabezado con una columna requerida repetida", async () => {
+    const r = await procesarExtracto("fecha;descripcion;monto;monto\n05/01/2026;X;1,00;2,00\n", { cuentaId: CUENTA });
+    expect(r).toMatchObject({ ok: false, error: expect.stringContaining("más de una vez") });
+  });
+
+  it("rechaza el archivo si una comilla queda sin cerrar, sin tragarse las filas siguientes", async () => {
+    const r = await procesarExtracto('fecha;descripcion;monto\n05/01/2026;"Pago sin cerrar;10,00\n06/01/2026;Otra;20,00\n', {
+      cuentaId: CUENTA,
+    });
+    expect(r).toMatchObject({ ok: false, error: expect.stringContaining("línea 2") });
   });
 });
 
@@ -144,6 +176,15 @@ describe("hash_dedup", () => {
     expect(a!.hashDedup).toBe(b!.hashDedup);
   });
 
+  it("reimportar en la misma cuenta deduplica; el mismo movimiento en otra cuenta se conserva", async () => {
+    const fila = extracto(["05/01/2026;Transferencia;1.000,00"]);
+    const [a] = validas(await procesar(fila, CUENTA));
+    const [b] = validas(await procesar(fila, CUENTA));
+    const [c] = validas(await procesar(fila, OTRA_CUENTA));
+    expect(a!.hashDedup).toBe(b!.hashDedup);
+    expect(a!.hashDedup).not.toBe(c!.hashDedup);
+  });
+
   it("las filas inválidas no cuentan para la ocurrencia", async () => {
     const conInvalida = validas(
       await procesar(extracto(["05/01/2026;X;10,00", "05/01/2026;X;diez", "05/01/2026;X;10,00"])),
@@ -153,11 +194,11 @@ describe("hash_dedup", () => {
   });
 
   it("numerarOcurrencias cuenta por combinación en el orden del archivo", () => {
-    const k = (fecha: string) => ({ fecha, monto: "1.00", descripcion: "X" });
+    const k = (fecha: string) => ({ cuentaId: CUENTA, fecha, monto: "1.00", descripcion: "X" });
     expect(numerarOcurrencias([k("a"), k("b"), k("a"), k("a"), k("b")])).toEqual([1, 1, 2, 3, 2]);
   });
 
   it("rechaza una ocurrencia menor a 1", async () => {
-    await expect(calcularHashDedup({ fecha: "2026-01-01", monto: "1.00", descripcion: "X" }, 0)).rejects.toThrow();
+    await expect(calcularHashDedup({ cuentaId: CUENTA, fecha: "2026-01-01", monto: "1.00", descripcion: "X" }, 0)).rejects.toThrow();
   });
 });

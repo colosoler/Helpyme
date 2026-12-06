@@ -1,14 +1,18 @@
 /**
  * `hash_dedup` de un movimiento importado (03-modelo-datos §3.2).
  *
- * Entra: fecha, monto canónico, descripción normalizada y el número de
- * ocurrencia de esa combinación dentro del archivo. La empresa no entra: el
- * índice único es `(empresa_id, hash_dedup)`.
+ * Entra: cuenta de destino, fecha, monto canónico, descripción normalizada y
+ * el número de ocurrencia de esa combinación dentro del archivo. La cuenta
+ * entra porque dos cuentas de la misma empresa pueden tener movimientos
+ * legítimos idénticos; la empresa no entra porque el índice único ya es
+ * `(empresa_id, hash_dedup)`.
  *
  * Usa Web Crypto, disponible igual en Workers y en Node.
  */
 
 export interface ClaveMovimiento {
+  /** `cuenta.id` de destino del import. */
+  cuentaId: string;
   /** `YYYY-MM-DD` */
   fecha: string;
   /** Monto canónico de `normalizarMonto`, con dos decimales. */
@@ -21,7 +25,7 @@ export interface ClaveMovimiento {
 const VERSION = "v1";
 
 export function claveSinOcurrencia(c: ClaveMovimiento): string {
-  return [c.fecha, c.monto, c.descripcion].join("\u001F");
+  return [c.cuentaId, c.fecha, c.monto, c.descripcion].join("\u001F");
 }
 
 export async function calcularHashDedup(c: ClaveMovimiento, ocurrencia: number): Promise<string> {

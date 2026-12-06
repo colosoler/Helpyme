@@ -71,6 +71,16 @@ describe("normalizarMonto con punto decimal", () => {
   });
 });
 
+describe("monedas", () => {
+  it("acepta pesos y rechaza monedas extranjeras", () => {
+    expect(valor(normalizarMonto("ARS 200,00", ","))).toBe("200.00");
+    expect(valor(normalizarMonto("$ 200,00", ","))).toBe("200.00");
+    for (const v of ["U$S 200,00", "USD 200,00", "US$ 200,00", "EUR 200,00", "-U$S 200,00"]) {
+      expect(normalizarMonto(v, ",")).toMatchObject({ ok: false, error: expect.stringContaining("moneda") });
+    }
+  });
+});
+
 describe("montoDesdeDebitoCredito", () => {
   it("un débito es un egreso", () => {
     expect(valor(montoDesdeDebitoCredito("1.500,00", "", ","))).toBe("-1500.00");
@@ -82,6 +92,17 @@ describe("montoDesdeDebitoCredito", () => {
 
   it("trata 0,00 como vacío", () => {
     expect(valor(montoDesdeDebitoCredito("0,00", "10,00", ","))).toBe("10.00");
+  });
+
+  it("la columna fija el sentido aunque la cifra venga con signo o paréntesis", () => {
+    expect(valor(montoDesdeDebitoCredito("-1.500,00", "", ","))).toBe("-1500.00");
+    expect(valor(montoDesdeDebitoCredito("(1.500,00)", "", ","))).toBe("-1500.00");
+    expect(valor(montoDesdeDebitoCredito("", "-200,00", ","))).toBe("200.00");
+  });
+
+  it("normaliza antes de decidir si una columna tiene importe", () => {
+    expect(valor(montoDesdeDebitoCredito("$ 0,00", "10,00", ","))).toBe("10.00");
+    expect(montoDesdeDebitoCredito("$ 0,00", "", ",").ok).toBe(false);
   });
 
   it("rechaza filas con los dos o con ninguno", () => {

@@ -56,39 +56,66 @@ export const FORMATOS_CONOCIDOS: readonly FormatoExtracto[] = [];
 
 const normalizarEncabezado = (h: string) => normalizarDescripcion(h).toLowerCase();
 
-/** Ubica las columnas del formato en el encabezado, o `null` si falta alguna. */
-export function mapearColumnas(formato: FormatoExtracto, encabezado: readonly string[]): MapaColumnas | null {
-  const indices = new Map<string, number>();
+export type MapeoColumnas =
+  | { ok: true; columnas: MapaColumnas }
+  | { ok: false; motivo: "faltante" }
+  | { ok: false; motivo: "ambiguo"; error: string };
+
+/**
+ * Ubica las columnas del formato en el encabezado. Falla si falta alguna o si
+ * una columna requerida aparece más de una vez: elegir una en silencio puede
+ * leer el importe equivocado.
+ */
+export function mapearColumnas(formato: FormatoExtracto, encabezado: readonly string[]): MapeoColumnas {
+  const indices = new Map<string, number[]>();
   encabezado.forEach((h, i) => {
     const k = normalizarEncabezado(h);
-    if (!indices.has(k)) indices.set(k, i);
+    indices.set(k, [...(indices.get(k) ?? []), i]);
   });
-  const buscar = (nombre: string) => indices.get(normalizarEncabezado(nombre));
-
-  const fecha = buscar(formato.columnas.fecha);
-  const descripcion = buscar(formato.columnas.descripcion);
-  if (fecha === undefined || descripcion === undefined) return null;
 
   const m = formato.columnas.monto;
-  if (m.tipo === "unica") {
-    const monto = buscar(m.monto);
-    return monto === undefined ? null : { fecha, descripcion, monto: { tipo: "unica", monto } };
+  const requeridas =
+    m.tipo === "unica"
+      ? { fecha: formato.columnas.fecha, descripcion: formato.columnas.descripcion, monto: m.monto }
+      : {
+          fecha: formato.columnas.fecha,
+          descripcion: formato.columnas.descripcion,
+          debito: m.debito,
+          credito: m.credito,
+        };
+
+  const encontrados: Record<string, number> = {};
+  for (const [clave, nombre] of Object.entries(requeridas)) {
+    const posiciones = indices.get(normalizarEncabezado(nombre));
+    if (!posiciones) return { ok: false, motivo: "faltante" };
+    if (posiciones.length > 1) {
+      return { ok: false, motivo: "ambiguo", error: `la columna «${nombre}» aparece más de una vez en el encabezado` };
+    }
+    encontrados[clave] = posiciones[0]!;
   }
-  const debito = buscar(m.debito);
-  const credito = buscar(m.credito);
-  return debito === undefined || credito === undefined
-    ? null
-    : { fecha, descripcion, monto: { tipo: "debito_credito", debito, credito } };
+
+  const base = { fecha: encontrados.fecha!, descripcion: encontrados.descripcion! };
+  return {
+    ok: true,
+    columnas:
+      m.tipo === "unica"
+        ? { ...base, monto: { tipo: "unica", monto: encontrados.monto! } }
+        : { ...base, monto: { tipo: "debito_credito", debito: encontrados.debito!, credito: encontrados.credito! } },
+  };
 }
 
-/** Primer formato conocido cuyas columnas estén todas en el encabezado. */
+/**
+ * Primer formato conocido cuyas columnas estén todas en el encabezado. Un
+ * encabezado ambiguo para un formato corta la búsqueda con su error.
+ */
 export function detectarFormato(
   encabezado: readonly string[],
   candidatos: readonly FormatoExtracto[] = [...FORMATOS_CONOCIDOS, crearFormatoGenerico()],
-): { formato: FormatoExtracto; columnas: MapaColumnas } | null {
+): { ok: true; formato: FormatoExtracto; columnas: MapaColumnas } | { ok: false; error: string } | null {
   for (const formato of candidatos) {
-    const columnas = mapearColumnas(formato, encabezado);
-    if (columnas) return { formato, columnas };
+    const r = mapearColumnas(formato, encabezado);
+    if (r.ok) return { ok: true, formato, columnas: r.columnas };
+    if (r.motivo === "ambiguo") return { ok: false, error: r.error };
   }
   return null;
 }
