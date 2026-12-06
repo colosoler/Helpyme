@@ -262,3 +262,10 @@ Como riesgos pendientes, los tests todavía se ejecutan en Node y no en workerd,
     vigente según la IA; hay que confirmarlos al instalarlo.
 - **Validación y corrección humana:** pendiente. La escribe y la firma quien
   revise el PR de este ADR.
+- **Correcciones tras la revisión del PR:** el revisor señaló que
+  `jsonSchema()` sin `validate` no valida en el servidor y que `@ai-sdk/google`
+  activa `VALIDATED` con `strict: true`, no con `providerOptions`. Se corrigió
+  el ADR con Claude Code: el `inputSchema` debe ser Zod estricto o
+  `jsonSchema(schema, { validate })`; #27 exige un test con campo extra, tipo
+  incorrecto y campo ausente sin invocar la capa de cálculo, y verificar en el
+  JSON enviado a Gemini si aparece `VALIDATED` con la versión instalada.

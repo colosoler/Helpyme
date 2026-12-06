@@ -36,10 +36,14 @@ frente con más riesgo de atrasarse.
 
 - **Worker (`apps/api`):** `streamText` con `tools` y un límite de pasos
   (`stopWhen: stepCountIs(n)`). Cada herramienta se arma con `tool()`
-  reusando los JSON Schema de
-  [`advisor-tools.ts`](../../../packages/shared/src/advisor-tools.ts)
-  mediante `jsonSchema()`, y su `execute` llama a la capa de cálculo con el
-  `empresaId` de la sesión. La respuesta sale con
+  reusando los contratos de
+  [`advisor-tools.ts`](../../../packages/shared/src/advisor-tools.ts), y su
+  `execute` llama a la capa de cálculo con el `empresaId` de la sesión. El
+  `inputSchema` de cada herramienta tiene que **validar de verdad** en el
+  servidor: o un esquema Zod estricto (`z.strictObject`, sin campos extra), o
+  `jsonSchema(schema, { validate })` con una función `validate` que aplique el
+  JSON Schema. `jsonSchema(schema)` sin `validate` solo describe la forma al
+  modelo y deja pasar cualquier argumento a `execute`. La respuesta sale con
   `toUIMessageStreamResponse()`.
 - **Frontend (`apps/web`):** el hook `useChat` de `@ai-sdk/react` consume ese
   stream a través del proxy de ADR-0011.
@@ -53,14 +57,25 @@ frente con más riesgo de atrasarse.
    cliente. El test de contratos sigue vigente.
 2. **Esquemas cerrados y validados.** **Cambia el mecanismo.** ADR-0010
    contaba con `functionCallingConfig.mode = VALIDATED`, que valida durante la
-   decodificación. A la fecha de este ADR no está verificado que
-   `@ai-sdk/google` exponga ese modo. El AI SDK valida cada llamada contra el
-   esquema **antes** de ejecutar `execute`; una llamada inválida no llega a la
-   capa de cálculo y se devuelve al modelo como error de herramienta. El
-   resultado para el producto es el mismo (ninguna consulta fuera de contrato
-   se ejecuta), pero la validación pasa del proveedor a nuestro servidor.
-   Antes de cerrar #27 hay que comprobar si el modo `VALIDATED` se puede
-   activar desde `providerOptions` y, si se puede, activarlo.
+   decodificación. Con el AI SDK el control queda en dos niveles:
+   - **Servidor (obligatorio siempre).** Con el `inputSchema` que valida (ver
+     arriba), el SDK rechaza la llamada **antes** de ejecutar `execute`: una
+     llamada inválida no llega a la capa de cálculo y vuelve al modelo como
+     error de herramienta. Este nivel no depende del proveedor.
+   - **Proveedor (si está disponible).** El código actual de `@ai-sdk/google`
+     no lo expone por `providerOptions`: traduce `strict: true` en la
+     definición de la herramienta a `functionCallingConfig.mode = VALIDATED`,
+     solo para herramientas de función con selección automática
+     (`toolChoice: "auto"`). Como el comportamiento depende de la versión, en
+     #27 se fija la versión de `@ai-sdk/google`, se marca cada herramienta con
+     `strict: true` y se verifica en el JSON que efectivamente se envía a
+     Gemini que aparece `VALIDATED`. Si no aparece, se registra en este ADR y
+     el control queda solo en el servidor.
+
+   Criterio de aceptación de #27: un test por herramienta con tres llamadas
+   inválidas —un campo extra, un tipo incorrecto y un campo requerido
+   ausente— en las que la capa de cálculo **no se invoca** y el modelo recibe
+   un error de herramienta.
 3. **El *system prompt* obliga a declarar la falta de datos.** Sin cambios.
 
 ## Consecuencias
@@ -80,8 +95,10 @@ frente con más riesgo de atrasarse.
 - **Una dependencia más y una capa entre nosotros y Gemini.** Una función nueva
   de la API de Gemini puede tardar en estar disponible en el proveedor del SDK.
 - **El control 2 puede quedar en el servidor y no en la decodificación**, como
-  se explica arriba. Se mitiga validando siempre antes de ejecutar y midiendo
-  en el set de evaluación cuántas llamadas inválidas genera el modelo.
+  se explica arriba, si la versión instalada de `@ai-sdk/google` no envía
+  `VALIDATED`. Se mitiga con la validación del servidor, que se exige en los
+  dos casos, y midiendo en el set de evaluación cuántas llamadas inválidas
+  genera el modelo.
 - **El SDK cambia rápido entre versiones mayores** (nombres de funciones y del
   protocolo de streaming). Se fija la versión en `package.json` y se actualiza
   a propósito, no por Dependabot sin revisar.
