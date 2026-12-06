@@ -27,6 +27,12 @@ jobs:
 
       - run: npm ci
 
+      - name: Lint
+        run: npm run lint
+
+      - name: Auditoría de dependencias
+        run: npm audit --audit-level=high
+
       - name: Typecheck
         run: npm run typecheck
 
