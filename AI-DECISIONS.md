@@ -343,3 +343,32 @@ Como riesgos pendientes, los tests todavía se ejecutan en Node y no en workerd,
     como «sin proveedor».
 - **Validación y corrección humana:** pendiente. La escribe y la firma quien
   revise el PR.
+
+## 2026-12-06 — Capa de cálculo financiero (#25)
+
+- **Problema abordado:** el dashboard y el asesor necesitan calcular las
+  mismas cifras a partir de los movimientos de cada empresa.
+- **Prompt / Herramienta:** Codex. El integrante pidió resolver el próximo
+  issue siguiendo el flujo acordado y confirmó la rama de trabajo del #25.
+- **Código / Arquitectura generada:** consultas SQL parametrizadas para el
+  resumen, los rankings y la evolución mensual. Los montos se agregan como
+  `numeric` y salen como strings. La validación comprueba las fechas y el orden
+  del rango antes de consultar. Se agregó un fixture SQL reutilizable para los
+  tests, el set de evaluación del asesor y la demo.
+- **Decisiones para revisar:** el saldo cierra a `hasta` y lista las cuentas
+  sin ancla disponible a esa fecha. Puede haber saldo histórico en un período
+  sin movimientos. La evolución devuelve los meses que tienen movimientos.
+  Un gasto cuenta para un proveedor si `contacto_id` apunta a un proveedor de
+  la empresa. El fixture asigna el proveedor explícitamente para la demo.
+  Los imports genéricos quedan como «sin proveedor» hasta que se defina cómo
+  asignarlo durante la carga o la revisión.
+- **Riesgos señalados por la IA:** el planificador puede elegir planes
+  distintos según los datos de Neon. La prueba local usa las migraciones y
+  `EXPLAIN (ANALYZE, BUFFERS)` de PGlite. Queda la comprobación con el harness
+  de workerd y la branch efímera de Neon del #8.
+- **Verificación técnica:** con Node 22.18.0 pasaron typecheck y los 56 tests
+  del monorepo, 15 del cálculo. Los cuatro planes de consulta usaron
+  `movimiento_empresa_fecha_idx` sobre el historial sintético de 20.000
+  movimientos adicionales.
+- **Validación y corrección humana:** 
+Confirmé que los importes se calculan en SQL, que las consultas filtran por empresa y que el saldo parte del cierre declarado de cada cuenta. Revisé también cómo se informan las cuentas excluidas y los períodos sin movimientos. La validación contra Neon queda pendiente del #8. — @FrancoArcee
