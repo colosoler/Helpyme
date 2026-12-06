@@ -43,13 +43,18 @@ escriben una vez en Zod dentro de `packages/shared`.** El detalle está en
    dashboard y el asesor. Las reglas de negocio viven solo en los services y en
    `calculation`.
 2. **Contratos:** esquemas Zod en `packages/shared/src/schemas/`. La API valida
-   con `@hono/zod-validator` y el frontend usa los mismos esquemas en los
+   con `@hono/zod-validator`, siempre a través de un hook compartido que
+   emite la forma de error común, y el frontend usa los mismos esquemas en los
    formularios. Los tipos de las respuestas llegan al frontend con el cliente
-   tipado de Hono (`hc<AppType>`). `shared` contiene solo validación de forma y
+   tipado de Hono (`hc<AppType>`); los errores globales se tipan con el
+   esquema `errorApi`, porque `hc` no los infiere. `shared` contiene solo validación de forma y
    nada que dependa del servidor.
 3. **Aislamiento:** el `empresaId` sale solo de la sesión, y los repos se crean
    ya atados a él (`repos(db, empresaId)`). Ningún endpoint lo recibe del
-   cliente. Un recurso de otra empresa responde 404.
+   cliente. Cada lectura y escritura filtra por empresa, y todo id que llega
+   del cliente como referencia (categoría, cuenta, import) se valida dentro de
+   la empresa antes de guardarlo, porque una clave foránea no lo hace. Un
+   recurso de otra empresa responde 404.
 4. **Dinero:** string decimal en la API y `numeric(14, 2)` en Postgres. Ninguna
    cifra pasa por `number`.
 5. **Errores:** una sola forma, `{ error, message?, details?, requestId }`, con

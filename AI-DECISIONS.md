@@ -266,3 +266,12 @@ Como riesgos pendientes, los tests todavía se ejecutan en Node y no en workerd,
     más de lo necesario.
 - **Validación y corrección humana:** pendiente. La escribe y la firma quien
   revise el PR de este diseño.
+- **Correcciones tras la revisión del PR:** se corrigieron con Claude Code los
+  tres puntos del revisor: (1) cada lectura, escritura y referencia se valida
+  dentro de la empresa de la sesión, y #16 suma el caso de una categoría de
+  otra empresa asignada a un movimiento propio (404, movimiento intacto);
+  (2) `POST /v1/imports/:id/confirm` recibe las correcciones por `filaId`,
+  valida fila e import, y aplica correcciones, crea movimientos y confirma en
+  una sola transacción; (3) las rutas validan con un hook compartido de
+  `zValidator` que emite la forma de error común, con su test de ruta, y los
+  errores globales se tipan con `errorApi` porque `hc` no los infiere.

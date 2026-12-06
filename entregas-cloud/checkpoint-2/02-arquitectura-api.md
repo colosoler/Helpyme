@@ -87,9 +87,23 @@ const r = repos(db, empresaId);
 await r.movimientos.listar(filtros); // el WHERE empresa_id = … lo pone el repo
 ```
 
-No existe una función de repo que reciba `empresaId` como argumento suelto. Así
-no hay forma de escribir una consulta sin filtro de empresa. Lo verifica la
-suite de aislamiento (#16).
+No existe una función de repo que reciba `empresaId` como argumento suelto.
+Atar el repo a la empresa le da el contexto, pero no alcanza: **cada consulta
+tiene que usarlo**. La regla para los repos es:
+
+- **Lecturas:** todo `SELECT` lleva `empresa_id = :empresaId`, también los que
+  buscan por id (`obtener(id)` filtra por `id` **y** por empresa).
+- **Escrituras:** todo `UPDATE` y `DELETE` filtra por `id` y `empresa_id`. Si
+  no afecta ninguna fila, el service lanza `no_encontrado`.
+- **Referencias:** una clave foránea solo comprueba que el registro exista, no
+  que sea de la misma empresa. Antes de guardar un id que llega del cliente
+  (`categoriaId`, `cuentaId`, `importId`), el service lo busca con el repo de
+  la empresa de la sesión; si no aparece, responde 404 y no escribe nada.
+
+Lo verifica la suite de aislamiento (#16), que además de leer y escribir
+recursos de otra empresa incluye este caso: la empresa A intenta asignar a un
+movimiento propio una categoría de la empresa B. La respuesta es `404
+no_encontrado` y el movimiento queda intacto.
 
 Los jobs no tienen sesión: toman el `empresaId` del mensaje de la cola, que
 generó la API a partir de una sesión válida.
@@ -105,12 +119,18 @@ por versiones falsas, sin red.
 Los esquemas de entrada y de salida se escriben **una vez**, con Zod, en
 `packages/shared/src/schemas/`, y los usan los dos lados:
 
-- **API:** cada ruta valida con `zValidator` de `@hono/zod-validator`. Una
-  entrada inválida nunca llega al service.
+- **API:** cada ruta valida con `validar()` de `middleware/validate.ts`, un
+  envoltorio de `zValidator` (`@hono/zod-validator`) con un hook compartido.
+  Una entrada inválida nunca llega al service. El hook hace falta porque, sin
+  él, `zValidator` responde por su cuenta con el resultado de Zod y ese camino
+  no pasa por el manejador de errores: la respuesta no tendría la forma de la
+  sección 5.
 - **Frontend:** los formularios validan con el mismo esquema antes de enviar.
 - **Tipos:** `z.infer<…>` en los dos lados, y el cliente tipado de Hono
   (`hc<AppType>`) le da al frontend los tipos de cada ruta sin escribirlos a
-  mano.
+  mano. `hc` infiere solo lo que devuelve cada handler: no ve los errores que
+  produce `app.onError`. El frontend tipa esos errores con el esquema
+  `errorApi` de `shared` (sección 5), no con la inferencia del cliente.
 - **Asesor:** el AI SDK acepta esquemas Zod para las herramientas.
 
 Reglas del paquete:
@@ -174,7 +194,12 @@ nunca puede quedar mal aunque falle el código.
 
 `error` es un código estable que el frontend puede usar en un `switch`;
 `message` es para mostrar; `details` es opcional. Los services lanzan errores
-de dominio y el manejador central (`middleware/error-handler.ts`) los traduce:
+de dominio y el manejador central (`middleware/error-handler.ts`) los traduce.
+Los errores de Zod no llegan solos al manejador: el hook de `validar()` los
+convierte en un error de dominio `validacion`, con los problemas de cada campo
+en `details`, y así salen con la misma forma y el mismo `requestId`. Un test de
+ruta lo verifica: una entrada inválida responde `400`, `error: "validacion"` y
+un `requestId`.
 
 | Error de dominio | HTTP |
 |---|---|
@@ -197,9 +222,9 @@ Un recurso de otra empresa responde **404, no 403**: no se confirma que exista.
 | | `GET /v1/categorias` · `POST /v1/categorias` · `PATCH /v1/categorias/:id` | Categorías de la empresa | #18 |
 | Imports | `POST /v1/imports` | Valida el archivo, lo guarda en R2, encola y responde `202` | #19 |
 | | `GET /v1/imports/:id` | Estado del import y, en `listo`, la previsualización de filas | #19, #23 |
-| | `POST /v1/imports/:id/confirm` | Pasa las filas válidas a `movimiento` | #22 |
+| | `POST /v1/imports/:id/confirm` | Aplica las correcciones de categoría y pasa las filas válidas a `movimiento` (sección 6.1) | #22 |
 | Movimientos | `GET /v1/movimientos` | Listado con filtros por fecha, cuenta y categoría, paginado | #22 |
-| | `PATCH /v1/movimientos/:id` | Cambiar la categoría; puede generar una regla | #22 |
+| | `PATCH /v1/movimientos/:id` | Cambiar la categoría de un movimiento ya confirmado; puede generar una regla | #22 |
 | Dashboard | `GET /v1/dashboard/resumen` | Saldo, ingresos y egresos del período | #26 |
 | | `GET /v1/dashboard/gastos-por-categoria` | Gastos agrupados por categoría | #26 |
 | | `GET /v1/dashboard/evolucion` | Ingresos y egresos por mes | #26 |
@@ -209,6 +234,39 @@ Un recurso de otra empresa responde **404, no 403**: no se confirma que exista.
 Los endpoints de F4, F6, F8 y F9 (#24, #31) se agregan con la misma forma
 cuando entren al alcance.
 
+### 6.1 Corregir categorías antes de confirmar un import
+
+En la previsualización las filas todavía están en `import_fila`, no en
+`movimiento`, así que `PATCH /v1/movimientos/:id` no sirve. Las correcciones
+viajan en el cuerpo de la confirmación:
+
+```json
+POST /v1/imports/:id/confirm
+{
+  "correcciones": [
+    { "filaId": "…", "categoriaId": "…" }
+  ]
+}
+```
+
+`correcciones` es opcional; sin él se confirman las categorías sugeridas. El
+service:
+
+1. Busca el import en la empresa de la sesión; si no está, `404`. Si no está en
+   `listo`, `409 import_no_confirmable`.
+2. Valida que cada `filaId` pertenezca a ese import y cada `categoriaId` a la
+   empresa de la sesión (sección 2.1). Si alguno falla, responde `404` y no
+   confirma nada.
+3. En **una sola transacción**: aplica las correcciones a `import_fila`, crea
+   los movimientos con `ON CONFLICT DO NOTHING` sobre `hash_dedup` y marca el
+   import como confirmado. Si algo falla, no queda ni un movimiento creado ni
+   un import a medio confirmar.
+
+Las correcciones viven solo en el navegador hasta confirmar: no hay una ruta
+para editar filas pendientes. Si más adelante hace falta guardarlas antes
+(por ejemplo, para retomar una previsualización larga), se suma
+`PATCH /v1/imports/:id/filas/:filaId` con las mismas validaciones.
+
 ## 7. Pruebas por capa
 
 | Capa | Cómo se prueba |
@@ -216,14 +274,14 @@ cuando entren al alcance.
 | Esquemas de `shared` | Tests unitarios: casos válidos e inválidos |
 | service | Con repos y dependencias falsas |
 | repo y `calculation` | Contra PGlite con las migraciones reales, como `migraciones.test.ts` |
-| routes | Con `app.request()` y services falsos: código HTTP, forma de error, validación |
+| routes | Con `app.request()` y services falsos: código HTTP, forma de error, validación (una entrada inválida da `400`, `error: "validacion"` y `requestId`) |
 | Punta a punta | En `workerd` contra una branch efímera de Neon (#8) |
-| Aislamiento | Dos empresas, cada endpoint con la sesión de la otra: siempre 404 (#16) |
+| Aislamiento | Dos empresas, cada endpoint con la sesión de la otra: siempre 404. Incluye referencias cruzadas: asignar a un movimiento propio una categoría de la otra empresa da 404 y no lo modifica (#16) |
 
 ## 8. Cómo se suma un endpoint
 
 1. Esquema de entrada y de salida en `packages/shared/src/schemas/<module>.ts`.
 2. Consulta en `repo.ts`, si hace falta una nueva.
 3. Regla en `service.ts`, con su test.
-4. Ruta en `routes.ts` con `zValidator`, y su test.
+4. Ruta en `routes.ts` con `validar()`, y su test.
 5. Fila en la tabla de la sección 6.
