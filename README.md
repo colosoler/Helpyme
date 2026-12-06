@@ -40,6 +40,8 @@ Requiere Node 22 (ver `.nvmrc`).
 npm install
 npm run dev:api     # http://localhost:8787
 npm run dev:web     # http://localhost:3000
+npm run lint
+npm run format      # aplica el formato a los archivos compatibles
 npm run typecheck
 npm test
 ```
