@@ -357,7 +357,8 @@ Como riesgos pendientes, los tests todavía se ejecutan en Node y no en workerd,
   tests, el set de evaluación del asesor y la demo.
 - **Decisiones para revisar:** el saldo cierra a `hasta` y lista las cuentas
   sin ancla disponible a esa fecha. Puede haber saldo histórico en un período
-  sin movimientos. La evolución devuelve los meses que tienen movimientos.
+  sin movimientos. La evolución devuelve todos los meses del período y usa
+  ceros en los que no tienen movimientos.
   Un gasto cuenta para un proveedor si `contacto_id` apunta a un proveedor de
   la empresa. El fixture asigna el proveedor explícitamente para la demo.
   Los imports genéricos quedan como «sin proveedor» hasta que se defina cómo
@@ -370,5 +371,8 @@ Como riesgos pendientes, los tests todavía se ejecutan en Node y no en workerd,
   del monorepo, 15 del cálculo. Los cuatro planes de consulta usaron
   `movimiento_empresa_fecha_idx` sobre el historial sintético de 20.000
   movimientos adicionales.
-- **Validación y corrección humana:** 
-Confirmé que los importes se calculan en SQL, que las consultas filtran por empresa y que el saldo parte del cierre declarado de cada cuenta. Revisé también cómo se informan las cuentas excluidas y los períodos sin movimientos. La validación contra Neon queda pendiente del #8. — @FrancoArcee
+- **Validación y corrección humana:** confirmé que los importes se calculan
+  en SQL, que las consultas filtran por empresa y que el saldo parte del
+  cierre declarado de cada cuenta. Revisé también cómo se informan las cuentas
+  excluidas, los períodos sin movimientos y los meses vacíos de la evolución.
+  La validación contra Neon queda pendiente del #8. — @FrancoArcee

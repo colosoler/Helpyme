@@ -160,7 +160,7 @@ export function getGastosPorProveedor(
   return gastosAgrupados(db, empresaId, rango, "proveedor");
 }
 
-/** Meses con movimientos, ordenados cronológicamente y acotados al período solicitado. */
+/** Evolución mensual completa, con ceros para los meses sin movimientos. */
 export async function getEvolucionMensual(
   db: BaseCalculo,
   empresaId: string,
@@ -168,11 +168,17 @@ export async function getEvolucionMensual(
 ): Promise<ResultadoListado<MesFinanciero>> {
   const filtro = movimientosDelPeriodo(empresaId, rango);
   const { rows } = await db.execute<MesFinanciero>(sql`
-    select to_char(m.fecha::timestamp, 'YYYY-MM') as mes, ${totalesCaja}
-    from ${movimiento} m
-    where ${filtro}
-    group by 1
-    order by 1
+    select to_char(meses.mes, 'YYYY-MM') as mes, ${totalesCaja}
+    from generate_series(
+      date_trunc('month', ${rango.desde}::date),
+      date_trunc('month', ${rango.hasta}::date),
+      interval '1 month'
+    ) as meses(mes)
+    left join ${movimiento} m
+      on ${filtro}
+      and date_trunc('month', m.fecha::timestamp) = meses.mes
+    group by meses.mes
+    order by meses.mes
   `);
   return listado(rows);
 }

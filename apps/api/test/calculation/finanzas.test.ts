@@ -165,6 +165,29 @@ describe("rankings y evolución", () => {
     });
   });
 
+  it("incluye con ceros los meses sin movimientos dentro del período", async () => {
+    await db.execute(sql`
+      insert into movimiento (empresa_id, cuenta_id, fecha, monto, descripcion, hash_dedup, origen)
+      values (${comercio}, '00000000-0000-4000-8000-000000000021', '2026-12-01', 10.00,
+        'Ingreso de diciembre', 'evolucion-diciembre', 'manual')
+    `);
+    expect(
+      await getEvolucionMensual(db, comercio, { desde: "2026-10-01", hasta: "2026-12-31" }),
+    ).toEqual({
+      estado: "ok",
+      items: [
+        {
+          mes: "2026-10",
+          ingresos: "1999999999999.98",
+          egresos: "0.01",
+          resultadoCaja: "1999999999999.97",
+        },
+        { mes: "2026-11", ingresos: "0.00", egresos: "0.00", resultadoCaja: "0.00" },
+        { mes: "2026-12", ingresos: "10.00", egresos: "0.00", resultadoCaja: "10.00" },
+      ],
+    });
+  });
+
   it("devuelve sin datos si el período no tiene filas para el indicador", async () => {
     const soloIngresos = { desde: "2026-10-01", hasta: "2026-10-02" };
     expect(await getGastosPorCategoria(db, taller, soloIngresos)).toEqual({
@@ -176,8 +199,8 @@ describe("rankings y evolución", () => {
       items: [],
     });
     expect(await getEvolucionMensual(db, empresaVacia, octubre)).toEqual({
-      estado: "sin_datos",
-      items: [],
+      estado: "ok",
+      items: [{ mes: "2026-10", ingresos: "0.00", egresos: "0.00", resultadoCaja: "0.00" }],
     });
   });
 });
