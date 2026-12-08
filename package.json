@@ -15,6 +15,7 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "biome lint --error-on-warnings .",
     "format": "biome format --write .",
+    "format:check": "biome format .",
     "test": "npm run test --workspaces --if-present",
     "build": "npm run build --workspaces --if-present",
     "dev:api": "npm run dev --workspace @helpyme/api",

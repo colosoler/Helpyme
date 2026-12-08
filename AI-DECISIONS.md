@@ -253,10 +253,16 @@ Como riesgos pendientes, los tests todavía se ejecutan en Node y no en workerd,
   anterior bloqueaba el CI. Se actualizaron dependencias dentro de sus
   rangos y se agregó un override de PostCSS acotado a Next 15, que fija
   una versión anterior en su manifiesto. Revisar el override al actualizar
-  Next a una versión que ya incluya un PostCSS corregido.
+  Next a una versión que ya incluya un PostCSS corregido. `npm ls postcss`
+  puede informar un error de árbol por este override, ya que Next declara
+  `postcss@8.4.31` de forma exacta. El override se mantiene para que la
+  auditoría no encuentre vulnerabilidades altas o críticas.
 - **Verificación técnica:** con Node 22.18.0 pasaron `npm ci`, lint,
   typecheck, los 29 tests, la generación sin cambios de migraciones y el
   build. `npm audit --audit-level=high` pasó sin hallazgos altos ni críticos.
   Quedan cuatro hallazgos moderados en la cadena de `drizzle-kit`.
-- **Validación y corrección humana:** 
-Revisé el diff y confirmé que el CI ejecuta lint y bloquea vulnerabilidades altas o críticas. Verifiqué que Dependabot está configurado semanalmente para npm y GitHub Actions, y que el override de PostCSS se aplica solo a Next. — @FrancoArcee
+- **Validación y corrección humana:** revisé el diff y confirmé que el CI
+  ejecuta lint, verifica el formato y bloquea vulnerabilidades altas o
+  críticas. Verifiqué que Dependabot está configurado semanalmente para npm
+  y GitHub Actions, y que el override de PostCSS se aplica solo a Next.
+  — @FrancoArcee

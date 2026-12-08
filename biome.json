@@ -7,7 +7,16 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!!package-lock.json", "!!packages/db/drizzle/meta"]
+    "includes": [
+      "**/*.js",
+      "**/*.jsx",
+      "**/*.ts",
+      "**/*.tsx",
+      "**/*.json",
+      "**/*.jsonc",
+      "!!package-lock.json",
+      "!!packages/db/drizzle/meta"
+    ]
   },
   "formatter": {
     "enabled": true,
