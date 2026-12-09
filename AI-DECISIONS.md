@@ -238,6 +238,112 @@ Como riesgos pendientes, los tests todavía se ejecutan en Node y no en workerd,
 - **Validación y corrección humana:** pendiente. La escribe y la firma quien
   revise el PR de este plan.
 
+## 2026-10-12 — ADR-0011 a 0013 y corrección de la documentación del Checkpoint 1
+
+- **Problema abordado:** tres diferencias entre lo documentado en el
+  Checkpoint 1 y lo que se puede implementar: la cookie de sesión no viaja
+  entre el frontend y la API, el esquema contradecía a ADR-0008 sobre la
+  pertenencia del usuario a la empresa, y la documentación prometía un entorno
+  aislado por PR que no existe (issue #12).
+- **Prompt / Herramienta:** Claude Code (Claude Opus 5.5). *«Resolver los
+  problemas que encontraste al releer todo»*, después de aprobar el plan del
+  Checkpoint 2.
+- **Código / Arquitectura generada:** ADR-0011 (el frontend hace de proxy
+  inverso de la API con rewrites de Next), ADR-0012 (`empresa` y `usuario` son
+  las tablas de Better Auth; rol y pertenencia en la membresía) y ADR-0013
+  (preview compartido, branch efímera de Neon por corrida del CI). Corrección
+  de `01-arquitectura`, `02-diagramas`, `03-modelo-datos`, `04-infraestructura`
+  y `06-seguridad`. Tag `v0.1` sobre el commit entregado el 28/09, antes de
+  editar. Sin código de producto.
+- **Riesgos señalados por la IA:**
+  - **Qué se verificó y qué no.** Contra fuentes oficiales, el 12/10/2026: que
+    `vercel.app` y `workers.dev` están en la Public Suffix List; que Better
+    Auth recomienda el proxy inverso para este caso y soporta `modelName`,
+    `fields` y `generateId: "uuid"`; que Vercel respeta el `Cache-Control` del
+    origen en los rewrites externos. **Nada se probó contra un sistema
+    desplegado**, porque no hay ninguno.
+  - **Tres comportamientos quedaron como supuestos**, con alternativa escrita
+    en el ADR: que una subida de 10 MB pase por el rewrite (#19), que el
+    streaming del chat no quede en buffer (#28) y que el adaptador de Drizzle
+    de Better Auth funcione sin transacciones interactivas (#14).
+  - **`Cache-Control: no-store` es un control nuevo** que no estaba en ningún
+    documento: sin él, el CDN de Vercel podría cachear una respuesta
+    financiera. Hay que implementarlo en el Worker y testearlo.
+  - Las razones de cada ADR las redactó la IA a partir de la documentación
+    existente y de la decisión del equipo del 28/09. Quien los apruebe tiene
+    que poder defenderlas como propias.
+  - ADR-0012 fija el mapeo de tres modelos, pero las columnas que Better Auth
+    exige en `empresa` y `usuario` no se conocen hasta correr su CLI (#14).
+  - Los límites del plan Hobby de Vercel (10 GB de transferencia, 120 s por
+    request proxeado) salen de la página de límites consultada ese día y
+    cambian con frecuencia.
+  - Se editaron documentos ya entregados. El tag `v0.1` conserva la versión
+    presentada, pero la cátedra tiene que poder distinguir qué cambió: quedó
+    listado en `entregas-cloud/checkpoint-2/README.md §3`.
+- **Validación y corrección humana:** pendiente. La escribe y la firma quien
+  revise el PR.
+
+## 2026-10-12 — Migración `0001`: integridad del historial y staging de imports
+
+- **Problema abordado:** el esquema del Checkpoint 1 no permitía implementar el
+  camino de demo sin romper garantías: `usuario.empresa_id` seguía presente
+  aunque el equipo había decidido quitarlo, un import no tenía cómo esperar la
+  confirmación del usuario, y faltaban el proveedor del movimiento, el saldo
+  inicial de las cuentas y la idempotencia de las alertas (issue #13).
+- **Prompt / Herramienta:** Claude Code (Claude Opus 5.5). *«Resolver los
+  problemas que encontraste al releer todo»*, el mismo pedido que la entrada
+  anterior.
+- **Código / Arquitectura generada:** cambios en `packages/db/src/schema.ts` y
+  migración `0001` generada con Drizzle Kit: `usuario` sin `empresa_id` ni
+  `rol`; `deleted_at` en `empresa` y `usuario`; claves foráneas a `empresa`,
+  `cuenta` y `usuario` de `CASCADE` a `RESTRICT`; tabla `import_fila` y estado
+  `confirmado`; `import.cuenta_id`; `movimiento.contacto_id`;
+  `cuenta.saldo_inicial` con su fecha; `alerta.clave_dedup`;
+  `mensaje.empresa_id`. ADR-0014 y `03-modelo-datos §3.6 a §3.10`. Once tests
+  del esquema sobre un PostgreSQL embebido (PGlite) y un test de contrato entre
+  `ESTADOS_IMPORT` y el enum de la base.
+- **Riesgos señalados por la IA:**
+  - **Tres decisiones de diseño son de la IA y nadie del equipo las pidió.**
+    Hay que confirmarlas o cambiarlas antes de construir encima:
+    1. *Staging en lugar de una marca.* El plan decía «agregar el estado
+       `confirmado`»; la IA eligió una tabla aparte (`import_fila`) y cambió el
+       flujo de ADR-0005. Afecta a los issues #21 y #22.
+    2. *Saldo inicial anclado a una fecha*, con los dos campos opcionales. La
+       consecuencia es que una cuenta sin saldo declarado no tiene saldo: la
+       interfaz tiene que decirlo.
+    3. *El número de ocurrencia dentro del hash de deduplicación.* Está
+       documentado en `03-modelo-datos §3.2` pero no implementado: lo hace el
+       parser (#20). Tiene un caso límite sin resolver, escrito ahí mismo.
+  - **`mensaje.empresa_id` no estaba en el plan.** La IA lo encontró al escribir
+    un test que recorre el catálogo: `mensaje` era la única tabla de negocio que
+    incumplía la regla de oro. No hay clave compuesta que obligue a que
+    coincida con el de la conversación.
+  - **`usuario.rol` se eliminó junto con `empresa_id`.** El equipo solo había
+    decidido lo segundo; la IA lo extendió porque un rol sin empresa no
+    significa nada (ADR-0012).
+  - **`deleted_at` solo está en `empresa` y `usuario`.** El equipo habló de
+    «datos financieros»; la IA no lo puso en `movimiento` porque el MVP no
+    tiene ninguna operación que borre uno, y cada consulta habría tenido que
+    filtrarlo. Si se quiere borrado lógico de movimientos, es otra migración.
+  - **La migración falla si `alerta`, `import` o `mensaje` tienen filas**: les
+    agrega columnas `NOT NULL` sin valor por defecto. Hoy ningún código escribe
+    en ellas y no hay entornos desplegados. Se verificó que sí aplica sobre una
+    base con empresas, usuarios, cuentas, movimientos y conversaciones.
+  - **Se probó contra PGlite, no contra Neon.** Es PostgreSQL, pero no es el
+    motor ni el driver de producción. El criterio «aplicada en una branch de
+    Neon» del issue queda pendiente hasta tener la cuenta (#3).
+  - **Drizzle Kit pide una terminal interactiva** cuando una tabla pierde y gana
+    columnas a la vez. La IA le respondió por un pipe con la opción por defecto
+    («crear columna») y verificó en el SQL que `usuario` no tuviera ningún
+    renombre. Quien regenere una migración así tiene que hacerlo en una
+    terminal real.
+  - Se agregó una dependencia de desarrollo, `@electric-sql/pglite`.
+  - `movimiento.contacto_id` existe, pero nada lo completa todavía: sin un
+    mecanismo que asigne el proveedor, `getGastosPorProveedor` devuelve todo
+    como «sin proveedor».
+- **Validación y corrección humana:** pendiente. La escribe y la firma quien
+  revise el PR.
+
 ## 2026-12-01 — Parser CSV, normalización y `hash_dedup` (#20)
 
 - **Problema abordado:** la ingesta necesita convertir el texto de un extracto
@@ -322,3 +428,36 @@ Como riesgos pendientes, los tests todavía se ejecutan en Node y no en workerd,
   críticas. Verifiqué que Dependabot está configurado semanalmente para npm
   y GitHub Actions, y que el override de PostCSS se aplica solo a Next.
   — @FrancoArcee
+
+## 2026-12-06 — Capa de cálculo financiero (#25)
+
+- **Problema abordado:** el dashboard y el asesor necesitan calcular las
+  mismas cifras a partir de los movimientos de cada empresa.
+- **Prompt / Herramienta:** Codex. El integrante pidió resolver el próximo
+  issue siguiendo el flujo acordado y confirmó la rama de trabajo del #25.
+- **Código / Arquitectura generada:** consultas SQL parametrizadas para el
+  resumen, los rankings y la evolución mensual. Los montos se agregan como
+  `numeric` y salen como strings. La validación comprueba las fechas y el orden
+  del rango antes de consultar. Se agregó un fixture SQL reutilizable para los
+  tests, el set de evaluación del asesor y la demo.
+- **Decisiones para revisar:** el saldo cierra a `hasta` y lista las cuentas
+  sin ancla disponible a esa fecha. Puede haber saldo histórico en un período
+  sin movimientos. La evolución devuelve todos los meses del período y usa
+  ceros en los que no tienen movimientos.
+  Un gasto cuenta para un proveedor si `contacto_id` apunta a un proveedor de
+  la empresa. El fixture asigna el proveedor explícitamente para la demo.
+  Los imports genéricos quedan como «sin proveedor» hasta que se defina cómo
+  asignarlo durante la carga o la revisión.
+- **Riesgos señalados por la IA:** el planificador puede elegir planes
+  distintos según los datos de Neon. La prueba local usa las migraciones y
+  `EXPLAIN (ANALYZE, BUFFERS)` de PGlite. Queda la comprobación con el harness
+  de workerd y la branch efímera de Neon del #8.
+- **Verificación técnica:** con Node 22.18.0 pasaron typecheck y los 56 tests
+  del monorepo, 15 del cálculo. Los cuatro planes de consulta usaron
+  `movimiento_empresa_fecha_idx` sobre el historial sintético de 20.000
+  movimientos adicionales.
+- **Validación y corrección humana:** confirmé que los importes se calculan
+  en SQL, que las consultas filtran por empresa y que el saldo parte del
+  cierre declarado de cada cuenta. Revisé también cómo se informan las cuentas
+  excluidas, los períodos sin movimientos y los meses vacíos de la evolución.
+  La validación contra Neon queda pendiente del #8. — @FrancoArcee
