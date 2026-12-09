@@ -196,8 +196,11 @@ hacen en SQL, donde la precisión está garantizada.
 
 El usuario va a subir extractos con períodos solapados —es el comportamiento
 normal, no un error. La deduplicación se resuelve con un hash de
-`(fecha + monto + descripción normalizada)` y un **índice único sobre
-`(empresa_id, hash_dedup)`**.
+`(cuenta de destino + fecha + monto + descripción normalizada)` y un **índice
+único sobre `(empresa_id, hash_dedup)`**. La cuenta entra en el hash porque dos
+cuentas de la misma empresa pueden tener movimientos legítimos idénticos:
+reimportar en la misma cuenta deduplica; el mismo movimiento en otra cuenta se
+conserva.
 
 Que la restricción viva en la base y no en la aplicación importa: un
 `SELECT ... IF NOT EXISTS ... INSERT` es una condición de carrera cuando dos
