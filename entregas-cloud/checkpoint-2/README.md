@@ -12,6 +12,10 @@ trabajo y, a medida que se cumpla, la evidencia de cada requisito.
 **Para empezar:** [01-plan.md](./01-plan.md) — alcance, frentes, cronograma y
 tareas.
 
+**Antes de escribir código de la API:**
+[02-arquitectura-api.md](./02-arquitectura-api.md) — módulos, capas,
+contratos Zod compartidos, convenciones y catálogo de endpoints.
+
 ---
 
 ## 1. Qué pide la consigna y cómo se cumple

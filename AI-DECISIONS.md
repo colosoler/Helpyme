@@ -400,6 +400,44 @@ Como riesgos pendientes, los tests todavía se ejecutan en Node y no en workerd,
     recibe `cuentaId`), sin cambiar el índice `(empresa_id, hash_dedup)`.
     Actualizado `03-modelo-datos` §3.2.
 
+## 2026-12-01 — Arquitectura interna de la API (ADR-0016)
+
+- **Problema abordado:** la documentación del Checkpoint 1 define la API desde
+  afuera, pero no cómo se organiza por dentro. Antes de que los cuatro frentes
+  empiecen a escribir código hacía falta acordar dónde van las reglas de
+  negocio, cómo se valida, cómo se comunican los errores y cómo se comparten
+  los contratos con el frontend.
+- **Prompt / Herramienta:** Claude Code (Claude Opus 5.5). *«Antes de empezar
+  con el código, planifiquemos la arquitectura de la API.»*, seguido de
+  *«¿Es posible centralizar las validaciones de Zod en un paquete compartido
+  para que las usen tanto el frontend como la API? ¿Dónde se ubican
+  actualmente las reglas de negocio?»*. El integrante aprobó la propuesta de la IA.
+- **Código / Arquitectura generada:** `entregas-cloud/checkpoint-2/02-arquitectura-api.md`
+  (módulos, capas, aislamiento por empresa, contratos Zod en `packages/shared`,
+  dónde va cada validación, convenciones HTTP, catálogo de endpoints y pruebas)
+  y ADR-0016. No se generó código de producto ni se instalaron dependencias.
+- **Riesgos señalados por la IA:**
+  - **El catálogo de endpoints es una propuesta** armada a partir de los
+    issues y del plan. Cada frente puede ajustarlo, pero tiene que actualizar
+    la tabla del documento.
+  - **No está probado que el cliente tipado de Hono (`hc<AppType>`) compile en
+    Next sin arrastrar código del Worker.** El ADR deja un plan B.
+  - El documento enlaza a los ADR 0011 y 0012, que todavía no están en `main`:
+    esos enlaces funcionan recién cuando se mergee la rama que los contiene.
+  - Más archivos por funcionalidad: para un CRUD simple, las cuatro capas son
+    más de lo necesario.
+- **Validación y corrección humana:** pendiente. La escribe y la firma quien
+  revise el PR de este diseño.
+- **Correcciones tras la revisión del PR:** se corrigieron con Claude Code los
+  tres puntos del revisor: (1) cada lectura, escritura y referencia se valida
+  dentro de la empresa de la sesión, y #16 suma el caso de una categoría de
+  otra empresa asignada a un movimiento propio (404, movimiento intacto);
+  (2) `POST /v1/imports/:id/confirm` recibe las correcciones por `filaId`,
+  valida fila e import, y aplica correcciones, crea movimientos y confirma en
+  una sola transacción; (3) las rutas validan con un hook compartido de
+  `zValidator` que emite la forma de error común, con su test de ruta, y los
+  errores globales se tipan con `errorApi` porque `hc` no los infiere.
+
 ## 2026-12-05 — Lint, auditoría y Dependabot en CI (#6)
 
 - **Problema abordado:** `npm run lint` no ejecutaba un linter y el CI no
