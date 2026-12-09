@@ -12,11 +12,11 @@
   "dependencies": {
     "@helpyme/shared": "*",
     "next": "^15.5.26",
-    "react": "^19.3.0",
+    "react": "^19.3.1",
     "react-dom": "^19.3.0"
   },
   "devDependencies": {
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0"
   }
 }
