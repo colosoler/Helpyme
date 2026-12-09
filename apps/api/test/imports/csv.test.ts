@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { detectarSeparador, ErrorEstructuralCsv, parsearCsv } from "../../src/modules/imports/statement";
+import {
+  detectarSeparador,
+  ErrorEstructuralCsv,
+  parsearCsv,
+} from "../../src/modules/imports/statement";
 
 describe("detectarSeparador", () => {
   it("detecta punto y coma", () => {
