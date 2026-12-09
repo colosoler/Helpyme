@@ -32,8 +32,20 @@ describe("procesarExtracto", () => {
         '06/01/2026;"Pago proveedor; insumos";-45.320,50\r\n',
     );
     expect(filas).toMatchObject([
-      { ok: true, numeroFila: 2, fecha: "2026-01-05", monto: "150000.00", descripcion: "Transferencia recibida Cliente SA" },
-      { ok: true, numeroFila: 3, fecha: "2026-01-06", monto: "-45320.50", descripcion: "Pago proveedor; insumos" },
+      {
+        ok: true,
+        numeroFila: 2,
+        fecha: "2026-01-05",
+        monto: "150000.00",
+        descripcion: "Transferencia recibida Cliente SA",
+      },
+      {
+        ok: true,
+        numeroFila: 3,
+        fecha: "2026-01-06",
+        monto: "-45320.50",
+        descripcion: "Pago proveedor; insumos",
+      },
     ]);
     for (const f of validas(filas)) expect(f.hashDedup).toMatch(/^v1:[0-9a-f]{64}$/);
   });
@@ -54,13 +66,18 @@ describe("procesarExtracto", () => {
       [5, false],
       [6, true],
     ]);
-    expect(filas[1]).toMatchObject({ ok: false, error: expect.stringContaining("fecha inexistente") });
+    expect(filas[1]).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("fecha inexistente"),
+    });
     expect(filas[2]).toMatchObject({ ok: false, error: expect.stringContaining("monto") });
     expect(filas[3]).toMatchObject({ ok: false, error: "descripción vacía" });
   });
 
   it("guarda una celda con fórmula como texto literal", async () => {
-    const filas = await procesar('fecha;descripcion;monto\n05/01/2026;"=HYPERLINK(""http://x"")";10,00\n');
+    const filas = await procesar(
+      'fecha;descripcion;monto\n05/01/2026;"=HYPERLINK(""http://x"")";10,00\n',
+    );
     expect(filas[0]).toMatchObject({ ok: true, descripcion: '=HYPERLINK("http://x")' });
   });
 
@@ -102,25 +119,40 @@ describe("procesarExtracto", () => {
   });
 
   it("rechaza una fila con más columnas que el encabezado, como un importe con coma sin comillas", async () => {
-    const filas = await procesar('fecha,descripcion,monto\n05/01/2026,Venta,1,50\n05/01/2026,Venta,"1,50"\n');
-    expect(filas[0]).toMatchObject({ ok: false, numeroFila: 2, error: expect.stringContaining("4 columnas") });
+    const filas = await procesar(
+      'fecha,descripcion,monto\n05/01/2026,Venta,1,50\n05/01/2026,Venta,"1,50"\n',
+    );
+    expect(filas[0]).toMatchObject({
+      ok: false,
+      numeroFila: 2,
+      error: expect.stringContaining("4 columnas"),
+    });
     expect(filas[1]).toMatchObject({ ok: true, numeroFila: 3, monto: "1.50" });
   });
 
   it("rechaza una fila con menos columnas que el encabezado", async () => {
     const filas = await procesar("fecha;descripcion;monto\n05/01/2026;Venta\n");
-    expect(filas[0]).toMatchObject({ ok: false, numeroFila: 2, error: expect.stringContaining("2 columnas") });
+    expect(filas[0]).toMatchObject({
+      ok: false,
+      numeroFila: 2,
+      error: expect.stringContaining("2 columnas"),
+    });
   });
 
   it("rechaza un encabezado con una columna requerida repetida", async () => {
-    const r = await procesarExtracto("fecha;descripcion;monto;monto\n05/01/2026;X;1,00;2,00\n", { cuentaId: CUENTA });
+    const r = await procesarExtracto("fecha;descripcion;monto;monto\n05/01/2026;X;1,00;2,00\n", {
+      cuentaId: CUENTA,
+    });
     expect(r).toMatchObject({ ok: false, error: expect.stringContaining("más de una vez") });
   });
 
   it("rechaza el archivo si una comilla queda sin cerrar, sin tragarse las filas siguientes", async () => {
-    const r = await procesarExtracto('fecha;descripcion;monto\n05/01/2026;"Pago sin cerrar;10,00\n06/01/2026;Otra;20,00\n', {
-      cuentaId: CUENTA,
-    });
+    const r = await procesarExtracto(
+      'fecha;descripcion;monto\n05/01/2026;"Pago sin cerrar;10,00\n06/01/2026;Otra;20,00\n',
+      {
+        cuentaId: CUENTA,
+      },
+    );
     expect(r).toMatchObject({ ok: false, error: expect.stringContaining("línea 2") });
   });
 });
@@ -138,7 +170,9 @@ describe("hash_dedup", () => {
 
   it("dos movimientos idénticos el mismo día no colisionan", async () => {
     const filas = validas(
-      await procesar(extracto(["05/01/2026;Viaje Uber;-2.500,00", "05/01/2026;Viaje Uber;-2.500,00"])),
+      await procesar(
+        extracto(["05/01/2026;Viaje Uber;-2.500,00", "05/01/2026;Viaje Uber;-2.500,00"]),
+      ),
     );
     expect(filas).toHaveLength(2);
     expect(filas[0]!.hashDedup).not.toBe(filas[1]!.hashDedup);
@@ -189,7 +223,9 @@ describe("hash_dedup", () => {
     const conInvalida = validas(
       await procesar(extracto(["05/01/2026;X;10,00", "05/01/2026;X;diez", "05/01/2026;X;10,00"])),
     );
-    const sinInvalida = validas(await procesar(extracto(["05/01/2026;X;10,00", "05/01/2026;X;10,00"])));
+    const sinInvalida = validas(
+      await procesar(extracto(["05/01/2026;X;10,00", "05/01/2026;X;10,00"])),
+    );
     expect(conInvalida.map((f) => f.hashDedup)).toEqual(sinInvalida.map((f) => f.hashDedup));
   });
 
@@ -199,6 +235,11 @@ describe("hash_dedup", () => {
   });
 
   it("rechaza una ocurrencia menor a 1", async () => {
-    await expect(calcularHashDedup({ cuentaId: CUENTA, fecha: "2026-01-01", monto: "1.00", descripcion: "X" }, 0)).rejects.toThrow();
+    await expect(
+      calcularHashDedup(
+        { cuentaId: CUENTA, fecha: "2026-01-01", monto: "1.00", descripcion: "X" },
+        0,
+      ),
+    ).rejects.toThrow();
   });
 });

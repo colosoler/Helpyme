@@ -1,5 +1,10 @@
 import { ErrorEstructuralCsv, parsearCsv, type LineaCsv } from "./csv";
-import { detectarFormato, mapearColumnas, type FormatoExtracto, type MapaColumnas } from "./formats";
+import {
+  detectarFormato,
+  mapearColumnas,
+  type FormatoExtracto,
+  type MapaColumnas,
+} from "./formats";
 import { calcularHashDedup, numerarOcurrencias } from "./hash";
 import {
   limpiarDescripcion,
@@ -38,7 +43,8 @@ export type ResultadoExtracto =
   | { ok: true; formato: FormatoExtracto; filas: FilaProcesada[] }
   | { ok: false; error: string };
 
-const ERROR_COLUMNAS = "no se reconocen las columnas de fecha, monto y descripción en el encabezado";
+const ERROR_COLUMNAS =
+  "no se reconocen las columnas de fecha, monto y descripción en el encabezado";
 
 export interface OpcionesExtracto {
   /** Cuenta de destino del import: entra en el `hash_dedup`. */
@@ -47,7 +53,10 @@ export interface OpcionesExtracto {
   formato?: FormatoExtracto;
 }
 
-export async function procesarExtracto(texto: string, opciones: OpcionesExtracto): Promise<ResultadoExtracto> {
+export async function procesarExtracto(
+  texto: string,
+  opciones: OpcionesExtracto,
+): Promise<ResultadoExtracto> {
   const { cuentaId, formato } = opciones;
 
   let lineas: LineaCsv[];
@@ -75,7 +84,14 @@ export async function procesarExtracto(texto: string, opciones: OpcionesExtracto
   const cantidadColumnas = encabezado.celdas.length;
 
   const parciales: Array<
-    | { ok: true; numeroFila: number; fecha: string; monto: string; descripcion: string; clave: string }
+    | {
+        ok: true;
+        numeroFila: number;
+        fecha: string;
+        monto: string;
+        descripcion: string;
+        clave: string;
+      }
     | FilaInvalida
   > = datos.map(({ linea, celdas }) => {
     // Una celda de más o de menos suele ser un importe con coma decimal sin
@@ -118,7 +134,10 @@ export async function procesarExtracto(texto: string, opciones: OpcionesExtracto
   );
   const hashes = await Promise.all(
     validas.map((f, i) =>
-      calcularHashDedup({ cuentaId, fecha: f.fecha, monto: f.monto, descripcion: f.clave }, ocurrencias[i]!),
+      calcularHashDedup(
+        { cuentaId, fecha: f.fecha, monto: f.monto, descripcion: f.clave },
+        ocurrencias[i]!,
+      ),
     ),
   );
   const hashPorFila = new Map(validas.map((f, i) => [f.numeroFila, hashes[i]!]));

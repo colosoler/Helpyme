@@ -32,7 +32,9 @@ export async function calcularHashDedup(c: ClaveMovimiento, ocurrencia: number):
   if (!Number.isInteger(ocurrencia) || ocurrencia < 1) {
     throw new RangeError(`ocurrencia inválida: ${ocurrencia}`);
   }
-  const datos = new TextEncoder().encode(`${VERSION}\u001F${claveSinOcurrencia(c)}\u001F${ocurrencia}`);
+  const datos = new TextEncoder().encode(
+    `${VERSION}\u001F${claveSinOcurrencia(c)}\u001F${ocurrencia}`,
+  );
   const digest = await crypto.subtle.digest("SHA-256", datos);
   const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
   return `${VERSION}:${hex}`;

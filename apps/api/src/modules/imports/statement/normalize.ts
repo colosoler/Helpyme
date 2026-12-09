@@ -33,7 +33,9 @@ export function normalizarFecha(valor: string, formato: FormatoFecha): Resultado
   let dia: string;
 
   if (formato === "DD/MM/YYYY") {
-    const m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?$/.exec(texto);
+    const m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?$/.exec(
+      texto,
+    );
     if (!m) return error(`fecha con formato inesperado: «${texto}»`);
     dia = m[1]!.padStart(2, "0");
     mes = m[2]!.padStart(2, "0");
@@ -81,7 +83,8 @@ export function normalizarMonto(valor: string, decimal: SeparadorDecimal): Resul
     texto = texto.slice(1, -1).trim();
   }
 
-  if (MONEDA_EXTRANJERA.test(texto)) return error(`moneda no soportada, solo pesos: «${valor.trim()}»`);
+  if (MONEDA_EXTRANJERA.test(texto))
+    return error(`moneda no soportada, solo pesos: «${valor.trim()}»`);
 
   texto = texto.replace(PREFIJO_PESOS, "").trim();
 
@@ -106,7 +109,10 @@ export function normalizarMonto(valor: string, decimal: SeparadorDecimal): Resul
   const m = patron.exec(texto);
   if (!m) return error(`monto con formato inesperado: «${valor.trim()}»`);
 
-  const entero = m[1]!.replaceAll(miles, "").replaceAll(" ", "").replace(/^0+(?=\d)/, "");
+  const entero = m[1]!
+    .replaceAll(miles, "")
+    .replaceAll(" ", "")
+    .replace(/^0+(?=\d)/, "");
   let fraccion = m[2] ?? "";
 
   if (fraccion.length > 2) {
@@ -173,8 +179,5 @@ export function limpiarDescripcion(valor: string): string {
  * misma descripción.
  */
 export function normalizarDescripcion(valor: string): string {
-  return limpiarDescripcion(valor)
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toUpperCase();
+  return limpiarDescripcion(valor).normalize("NFD").replace(/\p{M}/gu, "").toUpperCase();
 }

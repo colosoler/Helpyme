@@ -63,7 +63,10 @@ export function detectarSeparador(texto: string): Separador {
  * `ErrorEstructuralCsv` si el archivo termina dentro de un campo entre
  * comillas: cerrar el registro igual tragaría las filas siguientes.
  */
-export function parsearCsv(texto: string, separador: Separador = detectarSeparador(texto)): LineaCsv[] {
+export function parsearCsv(
+  texto: string,
+  separador: Separador = detectarSeparador(texto),
+): LineaCsv[] {
   const fuente = texto.startsWith(BOM) ? texto.slice(1) : texto;
   const registros: LineaCsv[] = [];
 

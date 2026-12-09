@@ -67,7 +67,10 @@ export const usuario = pgTable(
     rol: rolUsuario("rol").notNull().default("member"),
     createdAt: creadoEn(),
   },
-  (t) => [uniqueIndex("usuario_email_uq").on(t.email), index("usuario_empresa_idx").on(t.empresaId)],
+  (t) => [
+    uniqueIndex("usuario_email_uq").on(t.email),
+    index("usuario_empresa_idx").on(t.empresaId),
+  ],
 );
 
 // --- Dinero -----------------------------------------------------------------
