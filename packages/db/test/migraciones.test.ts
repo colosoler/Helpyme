@@ -57,7 +57,12 @@ async function crearImport(empresaId: string, cuentaId: string) {
   return uno(
     await db
       .insert(schema.imports)
-      .values({ empresaId, cuentaId, r2Key: `${empresaId}/extracto.csv`, nombreArchivo: "extracto.csv" })
+      .values({
+        empresaId,
+        cuentaId,
+        r2Key: `${empresaId}/extracto.csv`,
+        nombreArchivo: "extracto.csv",
+      })
       .returning(),
   );
 }
@@ -228,8 +233,22 @@ describe("import", () => {
     const imp = await crearImport(empresa.id, cuenta.id);
     const base = { empresaId: empresa.id, importId: imp.id };
     await db.insert(schema.importFila).values([
-      { ...base, numeroFila: 1, fecha: "2026-10-01", monto: "250.00", descripcion: "Cobro", hashDedup: "a" },
-      { ...base, numeroFila: 2, fecha: "2026-10-03", monto: "-90.50", descripcion: "Pago", hashDedup: "b" },
+      {
+        ...base,
+        numeroFila: 1,
+        fecha: "2026-10-01",
+        monto: "250.00",
+        descripcion: "Cobro",
+        hashDedup: "a",
+      },
+      {
+        ...base,
+        numeroFila: 2,
+        fecha: "2026-10-03",
+        monto: "-90.50",
+        descripcion: "Pago",
+        hashDedup: "b",
+      },
       { ...base, numeroFila: 3, error: "fecha ilegible" },
     ]);
 
@@ -248,7 +267,10 @@ describe("import", () => {
       `);
     await confirmar();
     await confirmar();
-    await db.update(schema.imports).set({ estado: "confirmado" }).where(eq(schema.imports.id, imp.id));
+    await db
+      .update(schema.imports)
+      .set({ estado: "confirmado" })
+      .where(eq(schema.imports.id, imp.id));
 
     const movimientos = await movimientosDe(empresa.id);
     expect(movimientos.map((m) => m.monto).sort()).toEqual(["-90.50", "250.00"]);
