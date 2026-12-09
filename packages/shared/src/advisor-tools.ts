@@ -53,11 +53,7 @@ export type AdvisorToolName =
   | "getProyeccionCaja"
   | "simularEscenario";
 
-export const TIPOS_ESCENARIO = [
-  "gasto_fijo_nuevo",
-  "variacion_ventas",
-  "variacion_costo",
-] as const;
+export const TIPOS_ESCENARIO = ["gasto_fijo_nuevo", "variacion_ventas", "variacion_costo"] as const;
 
 export type TipoEscenario = (typeof TIPOS_ESCENARIO)[number];
 

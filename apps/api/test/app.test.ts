@@ -28,7 +28,10 @@ describe("health checks", () => {
     const res = await createApp({ pingDatabase: async () => {} }).request("/ready", {}, env);
 
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ status: "ready", checks: { database: { status: "ok" } } });
+    expect(await res.json()).toMatchObject({
+      status: "ready",
+      checks: { database: { status: "ok" } },
+    });
   });
 
   it("/ready responde 503 cuando la base no contesta", async () => {
@@ -73,10 +76,18 @@ describe("middleware", () => {
   it("CORS refleja solo orígenes de la lista blanca", async () => {
     const app = createApp({ pingDatabase: async () => {} });
 
-    const permitido = await app.request("/health", { headers: { Origin: "http://localhost:3000" } }, env);
+    const permitido = await app.request(
+      "/health",
+      { headers: { Origin: "http://localhost:3000" } },
+      env,
+    );
     expect(permitido.headers.get("Access-Control-Allow-Origin")).toBe("http://localhost:3000");
 
-    const ajeno = await app.request("/health", { headers: { Origin: "https://evil.example" } }, env);
+    const ajeno = await app.request(
+      "/health",
+      { headers: { Origin: "https://evil.example" } },
+      env,
+    );
     expect(ajeno.headers.get("Access-Control-Allow-Origin")).toBeNull();
   });
 });

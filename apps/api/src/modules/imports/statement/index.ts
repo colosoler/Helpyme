@@ -1,4 +1,10 @@
-export { detectarSeparador, ErrorEstructuralCsv, parsearCsv, type LineaCsv, type Separador } from "./csv";
+export {
+  detectarSeparador,
+  ErrorEstructuralCsv,
+  parsearCsv,
+  type LineaCsv,
+  type Separador,
+} from "./csv";
 export {
   crearFormatoGenerico,
   detectarFormato,

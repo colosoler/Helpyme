@@ -30,14 +30,18 @@ export interface FormatoExtracto {
 export interface MapaColumnas {
   fecha: number;
   descripcion: number;
-  monto: { tipo: "unica"; monto: number } | { tipo: "debito_credito"; debito: number; credito: number };
+  monto:
+    | { tipo: "unica"; monto: number }
+    | { tipo: "debito_credito"; debito: number; credito: number };
 }
 
 /**
  * Formato genérico: columnas `fecha`, `descripcion` y `monto`, con fecha
  * `DD/MM/YYYY` y coma decimal. Cada parte se puede sobrescribir.
  */
-export function crearFormatoGenerico(config: Partial<Omit<FormatoExtracto, "id" | "nombre">> = {}): FormatoExtracto {
+export function crearFormatoGenerico(
+  config: Partial<Omit<FormatoExtracto, "id" | "nombre">> = {},
+): FormatoExtracto {
   return {
     id: "generico",
     nombre: "Genérico",
@@ -66,7 +70,10 @@ export type MapeoColumnas =
  * una columna requerida aparece más de una vez: elegir una en silencio puede
  * leer el importe equivocado.
  */
-export function mapearColumnas(formato: FormatoExtracto, encabezado: readonly string[]): MapeoColumnas {
+export function mapearColumnas(
+  formato: FormatoExtracto,
+  encabezado: readonly string[],
+): MapeoColumnas {
   const indices = new Map<string, number[]>();
   encabezado.forEach((h, i) => {
     const k = normalizarEncabezado(h);
@@ -89,7 +96,11 @@ export function mapearColumnas(formato: FormatoExtracto, encabezado: readonly st
     const posiciones = indices.get(normalizarEncabezado(nombre));
     if (!posiciones) return { ok: false, motivo: "faltante" };
     if (posiciones.length > 1) {
-      return { ok: false, motivo: "ambiguo", error: `la columna «${nombre}» aparece más de una vez en el encabezado` };
+      return {
+        ok: false,
+        motivo: "ambiguo",
+        error: `la columna «${nombre}» aparece más de una vez en el encabezado`,
+      };
     }
     encontrados[clave] = posiciones[0]!;
   }
@@ -100,7 +111,14 @@ export function mapearColumnas(formato: FormatoExtracto, encabezado: readonly st
     columnas:
       m.tipo === "unica"
         ? { ...base, monto: { tipo: "unica", monto: encontrados.monto! } }
-        : { ...base, monto: { tipo: "debito_credito", debito: encontrados.debito!, credito: encontrados.credito! } },
+        : {
+            ...base,
+            monto: {
+              tipo: "debito_credito",
+              debito: encontrados.debito!,
+              credito: encontrados.credito!,
+            },
+          },
   };
 }
 
@@ -111,7 +129,10 @@ export function mapearColumnas(formato: FormatoExtracto, encabezado: readonly st
 export function detectarFormato(
   encabezado: readonly string[],
   candidatos: readonly FormatoExtracto[] = [...FORMATOS_CONOCIDOS, crearFormatoGenerico()],
-): { ok: true; formato: FormatoExtracto; columnas: MapaColumnas } | { ok: false; error: string } | null {
+):
+  | { ok: true; formato: FormatoExtracto; columnas: MapaColumnas }
+  | { ok: false; error: string }
+  | null {
   for (const formato of candidatos) {
     const r = mapearColumnas(formato, encabezado);
     if (r.ok) return { ok: true, formato, columnas: r.columnas };
