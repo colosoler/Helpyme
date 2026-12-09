@@ -238,6 +238,62 @@ Como riesgos pendientes, los tests todavía se ejecutan en Node y no en workerd,
 - **Validación y corrección humana:** pendiente. La escribe y la firma quien
   revise el PR de este plan.
 
+## 2026-12-01 — Parser CSV, normalización y `hash_dedup` (#20)
+
+- **Problema abordado:** la ingesta necesita convertir el texto de un extracto
+  en filas normalizadas con su `hash_dedup` antes de que exista el consumidor
+  de la cola (#21). Es la lógica donde un error se propaga a todos los
+  indicadores.
+- **Prompt / Herramienta:** Claude Code (Claude Opus 5.5). *«Comencemos con la
+  implementación del issue #20: parser CSV, normalización y `hash_dedup`.»*
+- **Código / Arquitectura generada:**
+  - `packages/shared/src/schemas/common.ts`: primeros esquemas Zod compartidos
+    (`monto`, `fecha`, `id`, `paginacion`, `errorApi`), con sus tests. Se
+    agregó `zod` como dependencia de `shared`.
+  - `apps/api/src/modules/imports/statement/`: lectura de CSV sin dependencias
+    (BOM, CRLF, `,` o `;`, comillas), normalización de fechas, montos y
+    descripciones sin pasar por `number`, formato genérico configurable
+    (columna única o débito/crédito), `hash_dedup` con número de ocurrencia
+    (SHA-256 con Web Crypto) y `procesarExtracto`, que reporta cada fila
+    inválida con su número y motivo sin abortar el archivo.
+  - 84 tests nuevos en `apps/api/test/imports/` y `packages/shared/test/`.
+- **Riesgos señalados por la IA:**
+  - **Falta el formato de un banco real.** El issue pide al menos uno; la IA
+    no tiene extractos reales y no inventó un formato. Hay solo el genérico
+    configurable, y los tests usan extractos sintéticos. Hay que sumar un
+    extracto real anonimizado, su formato en `FORMATOS_CONOCIDOS` y su test
+    antes de cerrar #20.
+  - **Decisiones de normalización tomadas por la IA:** ante empate de
+    separadores gana `;`; los años de dos dígitos se leen como 20xx; un monto
+    con más de dos decimales distintos de cero se rechaza en lugar de
+    redondearse; un débito se guarda como monto negativo. Hay que validarlas
+    contra extractos reales.
+  - **El hash lleva el prefijo de versión `v1:`.** Si la regla cambia, los
+    hashes viejos dejan de coincidir con los nuevos y la deduplicación contra
+    movimientos ya confirmados se rompe; un cambio de versión necesita
+    migración.
+  - El número de fila que se reporta es la línea del archivo (el encabezado es
+    la 1), no el índice de la fila de datos.
+- **Validación y corrección humana:** pendiente. La escribe y la firma quien
+  revise el PR.
+- **Correcciones tras la revisión del PR:** el revisor ejecutó casos puntuales
+  del parser y encontró cinco problemas; se corrigieron con Claude Code y cada
+  uno tiene su test:
+  - Una fila con más o menos celdas que el encabezado se rechaza con su número
+    de línea (`05/01/2026,Venta,1,50` ya no se lee como `1.00`); un encabezado
+    con una columna requerida repetida rechaza el archivo.
+  - Un archivo que termina dentro de comillas devuelve un error estructural con
+    la línea donde empezó el registro, en vez de tragarse las filas siguientes.
+  - En formatos débito/crédito la columna fija el sentido: el débito se guarda
+    negativo aunque venga como `-1.500,00` o `(1.500,00)`, y `$ 0,00` cuenta
+    como vacío porque se normaliza antes de decidir. El signo de la celda no
+    indica reversiones en este tipo de formato.
+  - `U$S`, `USD`, `US$`, `EUR` y similares se rechazan por fila; `ARS` y `$`
+    se aceptan.
+  - La cuenta de destino entra en el `hash_dedup` (`procesarExtracto` ahora
+    recibe `cuentaId`), sin cambiar el índice `(empresa_id, hash_dedup)`.
+    Actualizado `03-modelo-datos` §3.2.
+
 ## 2026-12-01 — Arquitectura interna de la API (ADR-0016)
 
 - **Problema abordado:** la documentación del Checkpoint 1 define la API desde
