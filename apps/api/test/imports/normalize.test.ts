@@ -6,7 +6,8 @@ import {
   normalizarMonto,
 } from "../../src/modules/imports/statement";
 
-const valor = <T>(r: { ok: true; valor: T } | { ok: false; error: string }) => (r.ok ? r.valor : `ERROR: ${r.error}`);
+const valor = <T>(r: { ok: true; valor: T } | { ok: false; error: string }) =>
+  r.ok ? r.valor : `ERROR: ${r.error}`;
 
 describe("normalizarFecha", () => {
   it.each([
@@ -20,9 +21,12 @@ describe("normalizarFecha", () => {
     expect(valor(normalizarFecha(entrada, "DD/MM/YYYY"))).toBe(esperado);
   });
 
-  it.each(["31/02/2026", "29/02/2025", "2026-02-01", "", "ayer"])("DD/MM/YYYY rechaza %s", (entrada) => {
-    expect(normalizarFecha(entrada, "DD/MM/YYYY").ok).toBe(false);
-  });
+  it.each(["31/02/2026", "29/02/2025", "2026-02-01", "", "ayer"])(
+    "DD/MM/YYYY rechaza %s",
+    (entrada) => {
+      expect(normalizarFecha(entrada, "DD/MM/YYYY").ok).toBe(false);
+    },
+  );
 
   it("YYYY-MM-DD acepta fecha con hora ISO", () => {
     expect(valor(normalizarFecha("2026-02-01T10:00:00-03:00", "YYYY-MM-DD"))).toBe("2026-02-01");
@@ -48,9 +52,12 @@ describe("normalizarMonto con coma decimal", () => {
     expect(valor(normalizarMonto(entrada, ","))).toBe(esperado);
   });
 
-  it.each(["", "abc", "1,234,56", "12,345", "1.23,4", "1234567890123,00", "=1+1"])("rechaza %s", (entrada) => {
-    expect(normalizarMonto(entrada, ",").ok).toBe(false);
-  });
+  it.each(["", "abc", "1,234,56", "12,345", "1.23,4", "1234567890123,00", "=1+1"])(
+    "rechaza %s",
+    (entrada) => {
+      expect(normalizarMonto(entrada, ",").ok).toBe(false);
+    },
+  );
 
   it("no redondea: 0,105 es un error, no 0.11", () => {
     expect(normalizarMonto("0,105", ",").ok).toBe(false);
@@ -76,7 +83,10 @@ describe("monedas", () => {
     expect(valor(normalizarMonto("ARS 200,00", ","))).toBe("200.00");
     expect(valor(normalizarMonto("$ 200,00", ","))).toBe("200.00");
     for (const v of ["U$S 200,00", "USD 200,00", "US$ 200,00", "EUR 200,00", "-U$S 200,00"]) {
-      expect(normalizarMonto(v, ",")).toMatchObject({ ok: false, error: expect.stringContaining("moneda") });
+      expect(normalizarMonto(v, ",")).toMatchObject({
+        ok: false,
+        error: expect.stringContaining("moneda"),
+      });
     }
   });
 });

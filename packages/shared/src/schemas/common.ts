@@ -28,9 +28,7 @@ export function esFechaValida(valor: string): boolean {
   return d.getUTCFullYear() === anio && d.getUTCMonth() === mes - 1 && d.getUTCDate() === dia;
 }
 
-export const fechaSchema = z
-  .string()
-  .refine(esFechaValida, "Fecha inválida: se espera YYYY-MM-DD");
+export const fechaSchema = z.string().refine(esFechaValida, "Fecha inválida: se espera YYYY-MM-DD");
 
 export type Fecha = z.infer<typeof fechaSchema>;
 

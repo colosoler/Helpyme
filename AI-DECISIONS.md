@@ -400,6 +400,35 @@ Como riesgos pendientes, los tests todavía se ejecutan en Node y no en workerd,
     recibe `cuentaId`), sin cambiar el índice `(empresa_id, hash_dedup)`.
     Actualizado `03-modelo-datos` §3.2.
 
+## 2026-12-05 — Lint, auditoría y Dependabot en CI (#6)
+
+- **Problema abordado:** `npm run lint` no ejecutaba un linter y el CI no
+  auditaba las dependencias. Faltaba programar las actualizaciones de npm
+  y GitHub Actions.
+- **Prompt / Herramienta:** Codex. «Arrancá a resolver el issue en esta rama
+  y decime cualquier cosa que deba hacer yo».
+- **Código / Arquitectura generada:** Biome en la raíz para compartir un
+  linter y un formateador en los workspaces con una sola configuración.
+  El job `validate` ejecuta lint y `npm audit --audit-level=high`.
+  Dependabot revisa npm y GitHub Actions una vez por semana.
+- **Riesgos señalados por la IA:** activar la auditoría sobre el lockfile
+  anterior bloqueaba el CI. Se actualizaron dependencias dentro de sus
+  rangos y se agregó un override de PostCSS acotado a Next 15, que fija
+  una versión anterior en su manifiesto. Revisar el override al actualizar
+  Next a una versión que ya incluya un PostCSS corregido. `npm ls postcss`
+  puede informar un error de árbol por este override, ya que Next declara
+  `postcss@8.4.31` de forma exacta. El override se mantiene para que la
+  auditoría no encuentre vulnerabilidades altas o críticas.
+- **Verificación técnica:** con Node 22.18.0 pasaron `npm ci`, lint,
+  typecheck, los 29 tests, la generación sin cambios de migraciones y el
+  build. `npm audit --audit-level=high` pasó sin hallazgos altos ni críticos.
+  Quedan cuatro hallazgos moderados en la cadena de `drizzle-kit`.
+- **Validación y corrección humana:** revisé el diff y confirmé que el CI
+  ejecuta lint, verifica el formato y bloquea vulnerabilidades altas o
+  críticas. Verifiqué que Dependabot está configurado semanalmente para npm
+  y GitHub Actions, y que el override de PostCSS se aplica solo a Next.
+  — @FrancoArcee
+
 ## 2026-12-06 — Capa de cálculo financiero (#25)
 
 - **Problema abordado:** el dashboard y el asesor necesitan calcular las

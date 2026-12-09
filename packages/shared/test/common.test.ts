@@ -6,9 +6,12 @@ describe("montoSchema", () => {
     expect(montoSchema.safeParse(v).success).toBe(true);
   });
 
-  it.each(["", "1.234,56", "1520.505", "1e3", "+5", "1 000", "1000000000000"])("rechaza %s", (v) => {
-    expect(montoSchema.safeParse(v).success).toBe(false);
-  });
+  it.each(["", "1.234,56", "1520.505", "1e3", "+5", "1 000", "1000000000000"])(
+    "rechaza %s",
+    (v) => {
+      expect(montoSchema.safeParse(v).success).toBe(false);
+    },
+  );
 
   it("rechaza un number", () => {
     expect(montoSchema.safeParse(1520.5).success).toBe(false);
@@ -20,9 +23,12 @@ describe("fechaSchema", () => {
     expect(fechaSchema.safeParse(v).success).toBe(true);
   });
 
-  it.each(["2026-02-30", "2025-02-29", "2026-13-01", "31/01/2026", "2026-1-5"])("rechaza %s", (v) => {
-    expect(esFechaValida(v)).toBe(false);
-  });
+  it.each(["2026-02-30", "2025-02-29", "2026-13-01", "31/01/2026", "2026-1-5"])(
+    "rechaza %s",
+    (v) => {
+      expect(esFechaValida(v)).toBe(false);
+    },
+  );
 });
 
 describe("paginacionSchema", () => {
