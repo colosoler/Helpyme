@@ -13,7 +13,7 @@
   "dependencies": {
     "@helpyme/db": "*",
     "@helpyme/shared": "*",
-    "drizzle-orm": "^0.45.3",
+    "drizzle-orm": "^0.45.4",
     "hono": "^4.13.10"
   },
   "devDependencies": {
