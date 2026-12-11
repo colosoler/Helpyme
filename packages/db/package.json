@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",
-    "drizzle-orm": "^0.45.3"
+    "drizzle-orm": "^0.45.4"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.9",
