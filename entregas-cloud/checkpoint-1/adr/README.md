@@ -31,7 +31,9 @@ pagar).
 | [0012](./0012-empresa-es-la-organizacion.md) | La empresa es la organización de Better Auth (precisa a 0008) | Aceptada |
 | [0013](./0013-preview-compartido.md) | Preview compartido y branch efímera de Neon para las pruebas (precisa a 0002) | Aceptada |
 | [0014](./0014-staging-de-imports.md) | Las filas de un import esperan en una tabla aparte hasta confirmarse (precisa a 0005) | Aceptada |
+| [0015](./0015-vercel-ai-sdk.md) | Vercel AI SDK como cliente del LLM (precisa a 0010) | Aceptada |
 | [0016](./0016-contratos-zod-y-capas.md) | Contratos Zod compartidos y capas fijas en la API (precisa a 0001) | Aceptada |
+
 
 ## Estados posibles
 
