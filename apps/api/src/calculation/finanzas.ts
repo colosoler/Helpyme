@@ -182,3 +182,18 @@ export async function getEvolucionMensual(
   `);
   return listado(rows);
 }
+
+/** Movimientos del período sin categoría: el indicador que avisa que las cifras pueden estar incompletas. */
+export async function getMovimientosSinCategoria(
+  db: BaseCalculo,
+  empresaId: string,
+  rango: RangoFechas,
+): Promise<number> {
+  const filtro = movimientosDelPeriodo(empresaId, rango);
+  const { rows } = await db.execute<{ cantidad: number }>(sql`
+    select count(*)::int as cantidad
+    from ${movimiento} m
+    where ${filtro} and m.categoria_id is null
+  `);
+  return rows[0]?.cantidad ?? 0;
+}
