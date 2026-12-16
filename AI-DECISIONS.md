@@ -532,3 +532,38 @@ Como riesgos pendientes, los tests todavía se ejecutan en Node y no en workerd,
   cierre declarado de cada cuenta. Revisé también cómo se informan las cuentas
   excluidas, los períodos sin movimientos y los meses vacíos de la evolución.
   La validación contra Neon queda pendiente del #8. — @FrancoArcee
+
+## 2026-12-16 — Spike de Better Auth sobre el driver HTTP de Neon (#14)
+
+- **Problema abordado:** antes de escribir la autenticación había que saber si
+  Better Auth funciona en Workers con el driver HTTP de Neon, que no tiene
+  transacciones interactivas, y si acepta el mapeo de tablas del ADR-0012.
+- **Prompt / Herramienta:** Claude Code (Claude Opus 5.5). El integrante pidió
+  arrancar el spike del #14.
+- **Código / Arquitectura generada:** configuración de Better Auth en
+  `apps/api/src/auth.ts`, montada en `/api/auth/*`; tablas de identidad en
+  `packages/db/src/schema.ts`, generadas con la CLI de Better Auth y ajustadas
+  a las convenciones del esquema; migración `0002`; resultado del spike en el
+  ADR-0012; actualización de la regla de oro en `migraciones.test.ts`.
+- **Decisiones para revisar:**
+  - `transaction: false` en el adaptador. Se leyó su código: con PostgreSQL
+    no llama a `db.transaction`.
+  - El registro crea empresa y membresía `owner` en un `db.batch`, que es
+    atómico (se probó contra Neon que un fallo revierte todo).
+  - El nombre de la empresa sale de un campo `nombreEmpresa` del registro; si
+    no viene, se usa el nombre del usuario.
+  - `empresa.slug` tiene un valor por defecto aleatorio, para que los inserts
+    del dominio (fixtures, seeds) no lo necesiten.
+  - `membresia.rol` solo admite `owner` y `member` (restricción `check`).
+  - `membresia` e `invitacion` referencian a `empresa` con RESTRICT, como el
+    resto del dominio; `sesion` y `cuenta_acceso` se borran con el usuario.
+- **Riesgos señalados por la IA:** si el `db.batch` del registro falla, queda
+  un usuario sin empresa, porque Better Auth lo inserta antes del hook. Los
+  hooks `after` corren al terminar el endpoint, no después del insert. Faltan
+  tests automáticos: el spike se probó a mano contra `wrangler dev`.
+- **Verificación técnica:** contra `wrangler dev` (workerd) y la rama `dev`
+  de Neon: registro, login correcto e incorrecto, logout, sesión, empresa
+  activa, cookie `HttpOnly; Secure; SameSite=Lax` y 403 para un origen no
+  confiable. Los logs no muestran contraseñas, emails ni tokens. Pasan lint,
+  formato, typecheck y los tests del monorepo.
+- **Validación y corrección humana:** pendiente.

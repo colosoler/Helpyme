@@ -77,4 +77,33 @@ asume una sola: multi-empresa por usuario está fuera del alcance
   adaptador necesita transacciones interactivas, que el driver HTTP de Neon no
   tiene ([ADR-0002](./0002-persistencia-neon-postgres.md)).
 
+## Resultado del spike (#14, 16/12/2026)
+
+**Better Auth 1.7.30 funciona en Workers con el driver HTTP de Neon.** No hace
+falta el driver WebSocket.
+
+- **Transacciones:** con `provider: "pg"` y `transaction: false`, el
+  adaptador de Drizzle no llama a `db.transaction`; las rutas que la usan son
+  solo de MySQL. Better Auth corre sus pasos sin transacción.
+- **Mapeo:** la CLI (`npx auth generate`) acepta `modelName` y `fields` tal
+  como los describe esta decisión, con ids `uuid` de PostgreSQL. Las tablas
+  quedan en la migración `0002`.
+- **Probado contra `wrangler dev` y la rama `dev` de Neon:** registro, login
+  correcto, login incorrecto (401), logout, consulta de sesión y listado de
+  organizaciones. La cookie sale `HttpOnly; Secure; SameSite=Lax`, y un
+  origen fuera de la lista recibe 403.
+- **El registro crea la empresa y la membresía `owner`** en un `db.batch`,
+  que el driver HTTP ejecuta como transacción no interactiva: se comprobó que
+  si falla una sentencia, se revierten todas.
+- **Hallazgo:** Better Auth encola los hooks `after` y los corre al terminar
+  el endpoint, cuando la sesión del registro ya existe sin organización
+  activa. El mismo `db.batch` la completa.
+- **Riesgo que queda:** el usuario lo inserta Better Auth antes del hook. Si
+  el batch falla, queda un usuario sin empresa. Según el código de Better
+  Auth, el registro devolvería error aunque el usuario exista; no se probó.
+  El middleware del [#15] tiene que rechazar una sesión sin membresía, y hay
+  que decidir cómo se recupera ese usuario.
+
+[#15]: https://github.com/colosoler/Helpyme/issues/15
+
 [#14]: https://github.com/colosoler/Helpyme/issues/14
