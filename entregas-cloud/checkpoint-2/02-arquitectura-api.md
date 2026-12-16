@@ -225,7 +225,7 @@ Un recurso de otra empresa responde **404, no 403**: no se confirma que exista.
 | | `POST /v1/imports/:id/confirm` | Aplica las correcciones de categoría y pasa las filas válidas a `movimiento` (sección 6.1) | #22 |
 | Movimientos | `GET /v1/movimientos` | Listado con filtros por fecha, cuenta y categoría, paginado | #22 |
 | | `PATCH /v1/movimientos/:id` | Cambiar la categoría de un movimiento ya confirmado; puede generar una regla | #22 |
-| Dashboard | `GET /v1/dashboard/resumen` | Saldo, ingresos y egresos del período | #26 |
+| Dashboard | `GET /v1/dashboard/resumen` | Saldo, ingresos, egresos y resultado de caja del período, y cantidad de movimientos sin categoría | #26 |
 | | `GET /v1/dashboard/gastos-por-categoria` | Gastos agrupados por categoría | #26 |
 | | `GET /v1/dashboard/evolucion` | Ingresos y egresos por mes | #26 |
 | Chat | `POST /v1/chat` | Turno del asesor con streaming | #28 |
