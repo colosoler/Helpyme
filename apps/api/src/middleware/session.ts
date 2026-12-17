@@ -1,21 +1,21 @@
-import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
-import type { AppEnv } from "../env";
+import type { AppEnvAutenticado, Bindings, SesionVariables } from "../env";
 
-/** Devuelve la empresa de la sesión del request, o null si no hay sesión. */
-export type ResolveEmpresaId = (c: Context<AppEnv>) => Promise<string | null>;
+/** Devuelve la sesión del request (empresa activa y usuario), o null si no hay sesión. */
+export type ResolveSesion = (req: Request, env: Bindings) => Promise<SesionVariables | null>;
 
 /**
- * Deja en el contexto el `empresaId` de la sesión: ninguna ruta lo lee del
- * request. Sin sesión responde 401 `no_autenticado`.
+ * Deja en el contexto el `empresaId` y el `usuarioId` de la sesión: ninguna
+ * ruta los lee del request. Sin sesión responde 401 `no_autenticado`.
  */
-export function requireEmpresa(resolveEmpresaId: ResolveEmpresaId) {
-  return createMiddleware<AppEnv>(async (c, next) => {
-    const empresaId = await resolveEmpresaId(c);
-    if (!empresaId) {
+export function requireSesion(resolveSesion: ResolveSesion) {
+  return createMiddleware<AppEnvAutenticado>(async (c, next) => {
+    const sesion = await resolveSesion(c.req.raw, c.env);
+    if (!sesion) {
       return c.json({ error: "no_autenticado", requestId: c.get("requestId") }, 401);
     }
-    c.set("empresaId", empresaId);
+    c.set("empresaId", sesion.empresaId);
+    c.set("usuarioId", sesion.usuarioId);
     await next();
   });
 }

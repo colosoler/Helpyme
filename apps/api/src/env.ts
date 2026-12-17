@@ -17,8 +17,6 @@ export interface Bindings {
 export interface Variables {
   requestId: string;
   logger: Logger;
-  /** Empresa de la sesión; solo existe en las rutas de /v1. */
-  empresaId: string;
 }
 
 export interface AppEnv {

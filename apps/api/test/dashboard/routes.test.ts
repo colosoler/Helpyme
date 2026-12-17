@@ -27,7 +27,10 @@ const env = { ENVIRONMENT: "development", CORS_ALLOWED_ORIGINS: "" } as Bindings
 // La sesión falsa sale de un header de test; en producción la resuelve Better Auth (#15).
 const app = createApp({
   getDb: () => db,
-  resolveEmpresaId: async (c) => c.req.header("x-test-empresa") ?? null,
+  resolveSesion: async (req) => {
+    const empresaId = req.headers.get("x-test-empresa");
+    return empresaId ? { empresaId, usuarioId: "usuario-de-prueba" } : null;
+  },
 });
 
 function get(ruta: string, empresaId: string | null = taller) {
