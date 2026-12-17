@@ -570,6 +570,7 @@ Como riesgos pendientes, los tests todavía se ejecutan en Node y no en workerd,
   termina resuelto con `!`. Evalué las contras: se aparta del texto del issue,
   y no garantiza por sí solo que el middleware esté montado. Ninguna favorece
   la alternativa, así que acepto el tipo aparte. — @DanteBarbe
+
 ## 2026-12-16 — Endpoints del dashboard (#26)
 
 - **Problema abordado:** exponer por REST la capa de cálculo para el dashboard,
@@ -580,8 +581,9 @@ Como riesgos pendientes, los tests todavía se ejecutan en Node y no en workerd,
 - **Código / Arquitectura generada:** `GET /v1/dashboard/resumen`,
   `/gastos-por-categoria` y `/evolucion` en `modules/dashboard/routes.ts`;
   `periodoSchema` en `shared`; `validar()` con el `validator` de Hono y Zod;
-  `requireEmpresa()` con una función `resolveEmpresaId` inyectable por
-  `AppDeps`, que por defecto responde 401; `Cache-Control: no-store` en `/v1`;
+  `requireSesion()` con una función `resolveSesion` inyectable por `AppDeps`,
+  que por defecto responde 401 y deja `empresaId` y `usuarioId` en el contexto
+  de `AppEnvAutenticado` (#50); `Cache-Control: no-store` en `/v1`;
   `getMovimientosSinCategoria` en la capa de cálculo; tests contra PGlite con
   el fixture de cifras conocidas y casos de aislamiento.
 - **Riesgos señalados por la IA:** `validar()` usa el `validator` de Hono en
