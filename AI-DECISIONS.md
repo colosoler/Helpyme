@@ -570,3 +570,39 @@ Como riesgos pendientes, los tests todavía se ejecutan en Node y no en workerd,
   termina resuelto con `!`. Evalué las contras: se aparta del texto del issue,
   y no garantiza por sí solo que el middleware esté montado. Ninguna favorece
   la alternativa, así que acepto el tipo aparte. — @DanteBarbe
+
+## 2026-12-16 — Plan de la Defensa Final y puesta al día del backlog
+
+- **Problema abordado:** el Checkpoint 2 se entregó con el milestone abierto
+  (28 issues), el tablero desactualizado y el cronograma de octubre y noviembre
+  todavía en los documentos y en los issues. Hacía falta replanificar el resto
+  hacia la Defensa Final, a menos de tres semanas, con cinco integrantes.
+- **Prompt / Herramienta:** Claude Code (Claude Opus 5.5). *«Veamos todos los
+  pull requests que hay que aceptar, hagamos pull al main, veamos el backlog
+  del project y la documentación; si hay incoherencias entre el backlog y la
+  documentación, comentámelas con la mejor opción, y armemos el plan de lo que
+  nos vamos a asignar, siendo un grupo que trabaja en esto»*.
+- **Código / Arquitectura generada:**
+  - `entregas-cloud/defensa-final/01-plan.md`: alcance, frentes y dueños,
+    camino crítico, cronograma S1–S3, tareas y decisiones tomadas al
+    replanificar.
+  - Índices de `entregas-cloud` actualizados, con el CP2 marcado como
+    entregado.
+  - Fuera del repositorio:
+    - Reviews de #50, #51 y #48.
+    - Cierre de los Dependabot de Next 16 y TS 7, y PR #52 para React.
+    - Milestone «Defensa Final».
+    - Tablero al día.
+    - Issues #53 a #57.
+    - Comentarios con recomendaciones en los issues de cada frente.
+- **Riesgos señalados por la IA:**
+  - La fecha exacta de la defensa no está confirmada.
+  - Las decisiones de la sección 7 se tomaron sin consultar a cada dueño de
+    frente: quedan como recomendación comentada en cada issue, y el dueño la
+    confirma o la discute ahí.
+  - Mover #18 al frente B y compartir #23 cambia la regla de «quien hace el
+    endpoint hace la pantalla».
+  - Se eligió Node con `app.request()` en vez de `workerd` para la
+    integración: la suite no corre en el runtime real de Workers.
+- **Validación y corrección humana:** _la completa @colosoler antes de pedir
+  el merge._
