@@ -532,3 +532,41 @@ Como riesgos pendientes, los tests todavía se ejecutan en Node y no en workerd,
   cierre declarado de cada cuenta. Revisé también cómo se informan las cuentas
   excluidas, los períodos sin movimientos y los meses vacíos de la evolución.
   La validación contra Neon queda pendiente del #8. — @FrancoArcee
+
+## 2026-12-16 — Contrato del contexto autenticado (#15)
+
+- **Problema abordado:** los frentes C y D necesitan programar sus rutas de
+  `/v1` contra `empresaId` y `usuarioId` antes de que exista el middleware de
+  autenticación. #15 pide un PR previo con solo ese contrato de tipos.
+- **Prompt / Herramienta:** Claude Code (Claude Opus 5.5). El integrante pidió
+  implementar los issues del frente B; este es el primer paso del plan.
+- **Código / Arquitectura generada:** `SesionVariables` y `AppEnvAutenticado`
+  en `apps/api/src/env.ts`, y `apps/api/test/contexto-autenticado.test.ts` con un módulo
+  de ejemplo que lee la sesión del contexto.
+- **Decisiones para revisar:** `empresaId` y `usuarioId` no se agregan a
+  `Variables`, como dice el issue, sino a un tipo aparte. `Variables` lo usan
+  también `/health` y `/ready`, que no tienen sesión: ahí el compilador los
+  daría por presentes y valdrían `undefined`. Los módulos de `/v1` usan
+  `new Hono<AppEnvAutenticado>()`. El rol de la membresía no entra en el
+  contrato todavía; se suma en #15 si algún service lo necesita.
+- **Riesgos señalados por la IA:** ninguno en tiempo de ejecución, porque el
+  PR solo agrega tipos y un test. El middleware real llega en #15. El tipo
+  aparte no impide montar un módulo `Hono<AppEnvAutenticado>` en `/v1` sin el
+  middleware, porque `app.route()` de Hono no lo verifica. Eso lo cubre el
+  resto del #15: el middleware se monta una sola vez en `/v1/*` y un test
+  espera 401 sin sesión. Además, el contrato se aparta del texto del issue, y
+  quienes escriban rutas de `/v1` tienen que usar `AppEnvAutenticado`.
+- **Verificación técnica:** con Node 22.24.0 pasaron lint, formato, typecheck
+  y los tests del monorepo, más los dos nuevos. Con un archivo temporal se
+  comprobó que `c.get("empresaId")` en una ruta tipada con `AppEnv` no compila
+  (TS2769).
+- **Validación y corrección humana:** revisé por qué el contrato no va en
+  `Variables`, como pide el issue. Si estuviera ahí, el compilador daría
+  `empresaId` por presente en `/health`, `/ready` y en cualquier ruta que
+  corra sin sesión, donde en realidad vale `undefined`. Ese `undefined` puede
+  terminar en un error 500, en una consulta vacía o, con un filtro armado de
+  forma condicional, en datos de todas las empresas. Descarté hacerlo opcional
+  (`empresaId?: string`), porque obliga a chequearlo en cada handler y
+  termina resuelto con `!`. Evalué las contras: se aparta del texto del issue,
+  y no garantiza por sí solo que el middleware esté montado. Ninguna favorece
+  la alternativa, así que acepto el tipo aparte. — @DanteBarbe
