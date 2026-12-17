@@ -570,3 +570,26 @@ Como riesgos pendientes, los tests todavía se ejecutan en Node y no en workerd,
   termina resuelto con `!`. Evalué las contras: se aparta del texto del issue,
   y no garantiza por sí solo que el middleware esté montado. Ninguna favorece
   la alternativa, así que acepto el tipo aparte. — @DanteBarbe
+
+## 2026-12-16 — Endpoints del dashboard (#26)
+
+- **Problema abordado:** exponer por REST la capa de cálculo para el dashboard,
+  con el `empresaId` solo desde la sesión, aunque el middleware de Better Auth
+  (#15) todavía no existe.
+- **Prompt / Herramienta:** Claude Code (Claude Opus 5.5). *«Arrancá con los
+  endpoints del dashboard»*, sobre el issue #26.
+- **Código / Arquitectura generada:** `GET /v1/dashboard/resumen`,
+  `/gastos-por-categoria` y `/evolucion` en `modules/dashboard/routes.ts`;
+  `periodoSchema` en `shared`; `validar()` con el `validator` de Hono y Zod;
+  `requireSesion()` con una función `resolveSesion` inyectable por `AppDeps`,
+  que por defecto responde 401 y deja `empresaId` y `usuarioId` en el contexto
+  de `AppEnvAutenticado` (#50); `Cache-Control: no-store` en `/v1`;
+  `getMovimientosSinCategoria` en la capa de cálculo; tests contra PGlite con
+  el fixture de cifras conocidas y casos de aislamiento.
+- **Riesgos señalados por la IA:** `validar()` usa el `validator` de Hono en
+  vez de `@hono/zod-validator` (02-arquitectura-api §3) para no sumar una
+  dependencia; la forma del error es la misma. No hay `service.ts` porque no
+  hay reglas que agregar. Sin #15 todo `/v1` responde 401 en producción. La
+  latencia p95 contra Neon no se midió.
+- **Validación y corrección humana:** pendiente. Firmado por el integrante
+  (@usuario).
