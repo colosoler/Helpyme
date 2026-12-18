@@ -43,3 +43,4 @@ Thumbs.db
 
 # Next.js (generado en cada build)
 next-env.d.ts
+.neon

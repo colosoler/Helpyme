@@ -19,6 +19,9 @@ enabled = true
 [vars]
 ENVIRONMENT = "development"
 CORS_ALLOWED_ORIGINS = "http://localhost:3000"
+# URL pública de este Worker (no la del frontend): Better Auth arma con ella
+# sus rutas y valida los orígenes.
+BETTER_AUTH_URL = "http://localhost:8787"
 
 [[r2_buckets]]
 binding = "DOCUMENTOS"
@@ -48,6 +51,10 @@ name = "helpyme-api-preview"
 [env.preview.vars]
 ENVIRONMENT = "preview"
 CORS_ALLOWED_ORIGINS = "https://helpyme-git-*.vercel.app"
+# Descomentar con el subdominio de workers.dev de la cuenta (lo muestra el
+# primer `wrangler deploy`). Mientras falte, la API responde 500 en /api/auth/*
+# en lugar de funcionar con una URL equivocada.
+# BETTER_AUTH_URL = "https://helpyme-api-preview.<subdominio>.workers.dev"
 
 [[env.preview.r2_buckets]]
 binding = "DOCUMENTOS"
@@ -76,6 +83,8 @@ name = "helpyme-api-production"
 ENVIRONMENT = "production"
 # Reemplazar por el dominio definitivo de Vercel al hacer el primer deploy.
 CORS_ALLOWED_ORIGINS = "https://helpyme.vercel.app"
+# Ídem preview: descomentar con el subdominio real (o el dominio propio de la API).
+# BETTER_AUTH_URL = "https://helpyme-api-production.<subdominio>.workers.dev"
 
 [[env.production.r2_buckets]]
 binding = "DOCUMENTOS"
@@ -97,3 +106,4 @@ crons = ["0 9 * * *"]
 
 # Secretos (NO van en este archivo): wrangler secret put <NOMBRE> --env <entorno>
 #   DATABASE_URL · BETTER_AUTH_SECRET · GEMINI_API_KEY · MERCADOPAGO_CLIENT_SECRET
+# BETTER_AUTH_SECRET se genera distinto por entorno: openssl rand -base64 32
