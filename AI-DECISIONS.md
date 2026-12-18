@@ -341,8 +341,25 @@ Como riesgos pendientes, los tests todavía se ejecutan en Node y no en workerd,
   - `movimiento.contacto_id` existe, pero nada lo completa todavía: sin un
     mecanismo que asigne el proveedor, `getGastosPorProveedor` devuelve todo
     como «sin proveedor».
-- **Validación y corrección humana:** pendiente. La escribe y la firma quien
-  revise el PR.
+- **Validación y corrección humana:** revisé la migración contra esta entrada
+  y contra el código que se construyó después. El SQL hace lo que la entrada
+  describe, y la migración está aplicada en la rama `dev` de Neon con el mismo
+  hash que el archivo del repo: eso cierra el riesgo de haberla probado solo
+  en PGlite. Acepto las tres decisiones que la IA tomó porque ya hay código
+  que depende de ellas: el consumidor de imports escribe en `import_fila` y no
+  en `movimiento`, el cálculo del #25 excluye y explica las cuentas sin saldo
+  inicial, y el parser del #20 mete la ocurrencia en el hash, con el límite
+  documentado en 03-modelo-datos §3.2. También acepto quitar `usuario.rol`,
+  porque el rol pasó a `membresia`, y dejar `deleted_at` solo en empresa y
+  usuario. Encontré un riesgo que la entrada no menciona: ninguna clave
+  foránea exige que la empresa coincida, así que `import.cuenta_id`,
+  `import_fila.categoria_id`, `movimiento.contacto_id` o
+  `mensaje.conversacion_id` pueden apuntar a una fila de otra empresa sin que
+  la base lo impida. Lo cubre el ADR-0016, que obliga a validar cada
+  referencia dentro de la empresa, y lo prueba el #16. Quedan sin uso
+  `contacto_id`, que nada completa todavía, y `clave_dedup`, hasta que el cron
+  genere alertas; el rechazo de usuarios y empresas con `deleted_at` entra con
+  el middleware del #15. — @DanteBarbe
 
 ## 2026-12-01 — Parser CSV, normalización y `hash_dedup` (#20)
 
@@ -458,8 +475,21 @@ Como riesgos pendientes, los tests todavía se ejecutan en Node y no en workerd,
     esos enlaces funcionan recién cuando se mergee la rama que los contiene.
   - Más archivos por funcionalidad: para un CRUD simple, las cuatro capas son
     más de lo necesario.
-- **Validación y corrección humana:** pendiente. La escribe y la firma quien
-  revise el PR de este diseño.
+- **Validación y corrección humana:** aprobé el diseño y lo volví a revisar
+  contra el código que ya existe. Lo que tiene código lo cumple: los montos
+  viajan como string y el cálculo suma en SQL, y el manejador central emite la
+  forma de error común sin stack. Las correcciones que pidió FrancoArcee
+  quedaron en el documento. El resto todavía no se puede verificar: no hay
+  módulos de `/v1`, no está instalado `@hono/zod-validator` y la API no
+  exporta `AppType`, así que sigue sin probarse que `hc` compile en Next; si
+  no compila, se pasa al plan B que el propio ADR prevé. Encontré tres cosas
+  que el ADR no dice. El manejador responde `not_found` a una ruta
+  inexistente, mientras el documento define `no_encontrado` para el 404, y usa
+  el mensaje de una `HTTPException` como código, que solo es estable si quien
+  la lanza pasa un código: hay que unificarlo cuando se escriban los errores
+  de dominio en el #15. Además, las rutas de Better Auth (`/api/auth/*`) no
+  siguen la forma común: responden con el formato de la librería, y la web
+  (#17) tiene que manejar los dos. — @DanteBarbe
 - **Correcciones tras la revisión del PR:** se corrigieron con Claude Code los
   tres puntos del revisor: (1) cada lectura, escritura y referencia se valida
   dentro de la empresa de la sesión, y #16 suma el caso de una categoría de
