@@ -97,12 +97,17 @@ falta el driver WebSocket.
   si falla una sentencia, se revierten todas.
 - **Hallazgo:** Better Auth encola los hooks `after` y los corre al terminar
   el endpoint, cuando la sesión del registro ya existe sin organización
-  activa. El mismo `db.batch` la completa.
-- **Riesgo que queda:** el usuario lo inserta Better Auth antes del hook. Si
-  el batch falla, queda un usuario sin empresa. Según el código de Better
-  Auth, el registro devolvería error aunque el usuario exista; no se probó.
-  El middleware del [#15] tiene que rechazar una sesión sin membresía, y hay
-  que decidir cómo se recupera ese usuario.
+  activa. Por eso la empresa no se crea en el hook `user.create.after`, sino
+  en el de creación de sesión, y la sesión nace con la empresa activa
+  ([ADR-0017]).
+- **Usuario sin empresa:** el usuario lo inserta Better Auth antes de crear
+  la empresa, sin transacción que los englobe. Si el `db.batch` falla, el
+  usuario queda sin empresa y el registro responde 500 aunque el usuario
+  exista; lo cubren los tests de `apps/api/test/auth.test.ts`. El
+  [ADR-0017] decide cómo se recupera: el próximo login le crea la empresa. El
+  middleware del [#15] igual rechaza una sesión sin membresía.
+
+[ADR-0017]: ./0017-usuario-sin-empresa.md
 
 [#15]: https://github.com/colosoler/Helpyme/issues/15
 
