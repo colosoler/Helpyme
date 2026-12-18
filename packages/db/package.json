@@ -19,7 +19,7 @@
     "drizzle-orm": "^0.45.4"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.5.9",
+    "@electric-sql/pglite": "^0.6.3",
     "drizzle-kit": "^0.31.11",
     "vitest": "^5.0.2"
   }

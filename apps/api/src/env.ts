@@ -24,3 +24,13 @@ export interface AppEnv {
   Bindings: Bindings;
   Variables: Variables;
 }
+
+export interface SesionVariables {
+  empresaId: string;
+  usuarioId: string;
+}
+
+export interface AppEnvAutenticado {
+  Bindings: Bindings;
+  Variables: Variables & SesionVariables;
+}

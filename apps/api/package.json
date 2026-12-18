@@ -19,7 +19,7 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20260928.1",
-    "@electric-sql/pglite": "^0.5.9",
+    "@electric-sql/pglite": "^0.6.3",
     "vitest": "^5.0.2",
     "wrangler": "^4.143.0"
   }
