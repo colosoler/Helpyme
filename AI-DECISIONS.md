@@ -545,11 +545,35 @@ Como riesgos pendientes, los tests todavía se ejecutan en Node y no en workerd,
   `packages/db/src/schema.ts`, generadas con la CLI de Better Auth y ajustadas
   a las convenciones del esquema; migración `0002`; resultado del spike en el
   ADR-0012; actualización de la regla de oro en `migraciones.test.ts`.
+  Después, los tests de auth en `apps/api/test/auth.test.ts`, el tipo
+  `EscrituraAtomica` en `packages/db` y la reparación del usuario sin
+  empresa, con el ADR-0017.
 - **Decisiones para revisar:**
+  - **Usuario sin empresa** (ADR-0017, que precisa al ADR-0012): la empresa y la
+    membresía `owner` ya no se crean en el hook `user.create.after`, sino en
+    el hook de creación de sesión, si el usuario no tiene membresía. En el
+    registro usa `nombreEmpresa`; en el login de un usuario que quedó sin
+    empresa, la crea con su nombre. El integrante eligió esta opción frente a
+    deshacer el registro, meter todo en una transacción con el driver
+    WebSocket o solo rechazar la sesión; las razones están en el ADR-0017.
+  - `EscrituraAtomica`: el alta de la empresa no llama a `db.batch` directo, sino a
+    una función que recibe las escrituras armadas sobre el cliente que ella
+    elige. En producción es `db.batch` de Neon; en los tests, una transacción
+    de PGlite, que no tiene `batch`. `crearAuth` recibe `DbBase` (el tipo
+    común de los dos drivers) y `createApp` recibe la fábrica de auth por
+    inyección, como ya hacía con `pingDatabase`.
+  - Los tests de auth corren de punta a punta por la app de Hono, con PGlite y
+    las migraciones reales: registro (empresa, membresía `owner`, empresa
+    activa, nombre por defecto, email repetido, contraseña hasheada), atributos
+    de la cookie, login correcto e incorrecto, email inexistente indistinguible
+    de una clave mala, logout, request sin sesión o con una cookie inventada,
+    que ningún log contenga contraseñas, el secreto ni los tokens, y el
+    usuario sin empresa: el alta que falla a mitad no deja una empresa a
+    medias, el login siguiente la repara, y un login normal no crea otra.
   - `transaction: false` en el adaptador. Se leyó su código: con PostgreSQL
     no llama a `db.transaction`.
-  - El registro crea empresa y membresía `owner` en un `db.batch`, que es
-    atómico (se probó contra Neon que un fallo revierte todo).
+  - La empresa y la membresía `owner` se crean juntas en un `db.batch`, que
+    es atómico (se probó contra Neon que un fallo revierte todo).
   - El nombre de la empresa sale de un campo `nombreEmpresa` del registro; si
     no viene, se usa el nombre del usuario.
   - `empresa.slug` tiene un valor por defecto aleatorio, para que los inserts
@@ -557,13 +581,32 @@ Como riesgos pendientes, los tests todavía se ejecutan en Node y no en workerd,
   - `membresia.rol` solo admite `owner` y `member` (restricción `check`).
   - `membresia` e `invitacion` referencian a `empresa` con RESTRICT, como el
     resto del dominio; `sesion` y `cuenta_acceso` se borran con el usuario.
-- **Riesgos señalados por la IA:** si el `db.batch` del registro falla, queda
-  un usuario sin empresa, porque Better Auth lo inserta antes del hook. Los
-  hooks `after` corren al terminar el endpoint, no después del insert. Faltan
-  tests automáticos: el spike se probó a mano contra `wrangler dev`.
+- **Riesgos señalados por la IA:** el usuario lo inserta Better Auth antes de
+  crear la empresa y sin transacción, así que un fallo deja un usuario sin
+  empresa hasta su próximo login. Ese registro responde 500 y el email queda
+  tomado: la web (#17) tiene que sugerir iniciar sesión. Dos logins
+  simultáneos de un usuario sin empresa pueden crear dos empresas (carrera
+  aceptada en el ADR-0017). Si se implementan invitaciones, el hook tiene que
+  cambiar. Los tests automáticos usan PGlite, no el driver HTTP de Neon ni
+  workerd: la atomicidad de `db.batch` se verificó contra Neon con un script,
+  no con un test automático.
 - **Verificación técnica:** contra `wrangler dev` (workerd) y la rama `dev`
   de Neon: registro, login correcto e incorrecto, logout, sesión, empresa
   activa, cookie `HttpOnly; Secure; SameSite=Lax` y 403 para un origen no
   confiable. Los logs no muestran contraseñas, emails ni tokens. Pasan lint,
-  formato, typecheck y los tests del monorepo.
-- **Validación y corrección humana:** pendiente.
+  formato, typecheck y los tests del monorepo. Para comprobar que los tests
+  de auth detectan fallas, se rompió a propósito el hook de sesión (empresa
+  activa vacía) y el rol de la membresía: en cada caso falló el test que
+  corresponde. Después del refactor se repitió la prueba a mano contra
+  `wrangler dev` y la rama `dev` de Neon, con el mismo resultado: el registro
+  por `db.batch` crea la empresa y la membresía y deja la empresa activa en la
+  sesión. Con la reparación también se probó contra Neon: a un usuario de
+  prueba se le borraron la empresa y la membresía (como tras un registro
+  fallido), y el login siguiente le creó una empresa con su nombre, como
+  `owner` y activa en la sesión; un login normal no crea otra. También se
+  repitió contra Neon, con `escrituraAtomicaNeon` (el código actual), que un
+  fallo a mitad del batch revierte todo: una empresa válida seguida de una
+  membresía que viola una clave foránea no deja la empresa guardada, mientras
+  que el mismo batch sin la sentencia inválida sí la guarda.
+- **Validación y corrección humana:** pendiente. La escribe y la firma quien
+  apruebe el PR.
