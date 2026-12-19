@@ -7,8 +7,8 @@
  *
  * `empresa` y `usuario` son las tablas de los modelos `organization` y
  * `user` de Better Auth (ADR-0012). El resto de sus tablas (membresía,
- * sesiones, cuentas de acceso, verificación) se genera con su CLI al
- * implementar F1 y se agrega acá en ese PR.
+ * sesión, cuenta de acceso, verificación, invitación) se generó con su CLI
+ * en el issue #14.
  */
 import { sql } from "drizzle-orm";
 import {
@@ -69,26 +69,151 @@ export const severidadAlerta = pgEnum("severidad_alerta", ["info", "media", "alt
 
 // --- Identidad y tenant -----------------------------------------------------
 
+// Tablas generadas con la CLI de Better Auth (`npx auth generate`) y
+// ajustadas a las convenciones del esquema: timestamps con zona horaria,
+// RESTRICT hacia `empresa` y nombres en snake_case. Las claves de cada tabla
+// son las que nombra `fields` en apps/api/src/auth.ts.
+
+const actualizadoEn = () =>
+  timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date());
+
+const vence = () => timestamp("expires_at", { withTimezone: true }).notNull();
+
+// `organization` de Better Auth. `slug`, `logo` y `metadata` los exige el
+// plugin de organizaciones; el producto no los usa. `slug` tiene un valor
+// por defecto para que los inserts del dominio (fixtures, seeds) no lo
+// necesiten.
 export const empresa = pgTable("empresa", {
   id: uuid("id").primaryKey().defaultRandom(),
   nombre: text("nombre").notNull(),
   cuit: text("cuit").unique(),
+  slug: text("slug").notNull().unique().default(sql`gen_random_uuid()::text`),
+  logo: text("logo"),
+  metadata: text("metadata"),
   createdAt: creadoEn(),
   deletedAt: borradoEn(),
 });
 
-// Sin `empresa_id` ni `rol`: la pertenencia y el rol viven en la membresía
-// de Better Auth, que es la única fuente de verdad (ADR-0012).
+// `user` de Better Auth. Sin `empresa_id` ni `rol`: la pertenencia y el rol
+// viven en la membresía, que es la única fuente de verdad (ADR-0012).
 export const usuario = pgTable(
   "usuario",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     email: text("email").notNull(),
-    nombre: text("nombre"),
+    nombre: text("nombre").notNull(),
+    emailVerified: boolean("email_verified").notNull().default(false),
+    image: text("image"),
     createdAt: creadoEn(),
+    updatedAt: actualizadoEn(),
     deletedAt: borradoEn(),
   },
   (t) => [uniqueIndex("usuario_email_uq").on(t.email)],
+);
+
+// `member` de Better Auth: a qué empresa pertenece el usuario y con qué rol.
+export const membresia = pgTable(
+  "membresia",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    empresaId: deEmpresa(),
+    usuarioId: uuid("usuario_id")
+      .notNull()
+      .references(() => usuario.id, { onDelete: "restrict" }),
+    rol: text("rol").notNull().default("member"),
+    createdAt: creadoEn(),
+  },
+  (t) => [
+    uniqueIndex("membresia_empresa_usuario_uq").on(t.empresaId, t.usuarioId),
+    index("membresia_usuario_idx").on(t.usuarioId),
+    // `admin`, que trae Better Auth, queda sin usar en el MVP (ADR-0012 §2).
+    check("membresia_rol_valido", sql`${t.rol} in ('owner', 'member')`),
+  ],
+);
+
+// `session` de Better Auth. `empresa_activa_id` es la organización activa:
+// de ahí sale el `empresaId` de cada request (ADR-0012 §3).
+export const sesion = pgTable(
+  "sesion",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    usuarioId: uuid("usuario_id")
+      .notNull()
+      .references(() => usuario.id, { onDelete: "cascade" }),
+    token: text("token").notNull().unique(),
+    expiresAt: vence(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    empresaActivaId: uuid("empresa_activa_id").references(() => empresa.id, {
+      onDelete: "set null",
+    }),
+    createdAt: creadoEn(),
+    updatedAt: actualizadoEn(),
+  },
+  (t) => [index("sesion_usuario_idx").on(t.usuarioId)],
+);
+
+// `account` de Better Auth: credenciales de acceso (contraseña o proveedor).
+// No se llama `cuenta` porque ese nombre ya es la cuenta bancaria.
+export const cuentaAcceso = pgTable(
+  "cuenta_acceso",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    usuarioId: uuid("usuario_id")
+      .notNull()
+      .references(() => usuario.id, { onDelete: "cascade" }),
+    accountId: text("account_id").notNull(),
+    providerId: text("provider_id").notNull(),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: timestamp("access_token_expires_at", { withTimezone: true }),
+    refreshTokenExpiresAt: timestamp("refresh_token_expires_at", { withTimezone: true }),
+    scope: text("scope"),
+    password: text("password"),
+    createdAt: creadoEn(),
+    updatedAt: actualizadoEn(),
+  },
+  (t) => [index("cuenta_acceso_usuario_idx").on(t.usuarioId)],
+);
+
+// `verification` de Better Auth: tokens de un solo uso.
+export const verificacion = pgTable(
+  "verificacion",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    identifier: text("identifier").notNull(),
+    value: text("value").notNull(),
+    expiresAt: vence(),
+    createdAt: creadoEn(),
+    updatedAt: actualizadoEn(),
+  },
+  (t) => [index("verificacion_identifier_idx").on(t.identifier)],
+);
+
+// `invitation` del plugin de organizaciones. El MVP no invita usuarios, pero
+// el plugin exige la tabla.
+export const invitacion = pgTable(
+  "invitacion",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    empresaId: deEmpresa(),
+    email: text("email").notNull(),
+    rol: text("rol"),
+    estado: text("estado").notNull().default("pending"),
+    expiresAt: vence(),
+    invitadoPorId: uuid("invitado_por_id")
+      .notNull()
+      .references(() => usuario.id, { onDelete: "restrict" }),
+    createdAt: creadoEn(),
+  },
+  (t) => [
+    index("invitacion_empresa_idx").on(t.empresaId),
+    index("invitacion_email_idx").on(t.email),
+  ],
 );
 
 // --- Dinero -----------------------------------------------------------------

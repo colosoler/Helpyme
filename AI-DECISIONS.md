@@ -570,3 +570,170 @@ Como riesgos pendientes, los tests todavía se ejecutan en Node y no en workerd,
   termina resuelto con `!`. Evalué las contras: se aparta del texto del issue,
   y no garantiza por sí solo que el middleware esté montado. Ninguna favorece
   la alternativa, así que acepto el tipo aparte. — @DanteBarbe
+
+## 2026-12-16 — Spike de Better Auth sobre el driver HTTP de Neon (#14)
+
+- **Problema abordado:** antes de escribir la autenticación había que saber si
+  Better Auth funciona en Workers con el driver HTTP de Neon, que no tiene
+  transacciones interactivas, y si acepta el mapeo de tablas del ADR-0012.
+- **Prompt / Herramienta:** Claude Code (Claude Opus 5.5). El integrante pidió
+  arrancar el spike del #14.
+- **Código / Arquitectura generada:** configuración de Better Auth en
+  `apps/api/src/auth.ts`, montada en `/api/auth/*`; tablas de identidad en
+  `packages/db/src/schema.ts`, generadas con la CLI de Better Auth y ajustadas
+  a las convenciones del esquema; migración `0002`; resultado del spike en el
+  ADR-0012; actualización de la regla de oro en `migraciones.test.ts`.
+  Después, los tests de auth en `apps/api/test/auth.test.ts`, el tipo
+  `EscrituraAtomica` en `packages/db` y la reparación del usuario sin
+  empresa, con el ADR-0017.
+- **Decisiones para revisar:**
+  - **Usuario sin empresa** (ADR-0017, que precisa al ADR-0012): la empresa y la
+    membresía `owner` ya no se crean en el hook `user.create.after`, sino en
+    el hook de creación de sesión, si el usuario no tiene membresía. En el
+    registro usa `nombreEmpresa`; en el login de un usuario que quedó sin
+    empresa, la crea con su nombre. El integrante eligió esta opción frente a
+    deshacer el registro, meter todo en una transacción con el driver
+    WebSocket o solo rechazar la sesión; las razones están en el ADR-0017.
+  - `EscrituraAtomica`: el alta de la empresa no llama a `db.batch` directo, sino a
+    una función que recibe las escrituras armadas sobre el cliente que ella
+    elige. En producción es `db.batch` de Neon; en los tests, una transacción
+    de PGlite, que no tiene `batch`. `crearAuth` recibe `DbBase` (el tipo
+    común de los dos drivers) y `createApp` recibe la fábrica de auth por
+    inyección, como ya hacía con `pingDatabase`.
+  - Los tests de auth corren de punta a punta por la app de Hono, con PGlite y
+    las migraciones reales: registro (empresa, membresía `owner`, empresa
+    activa, nombre por defecto, email repetido, contraseña hasheada), atributos
+    de la cookie, login correcto e incorrecto, email inexistente indistinguible
+    de una clave mala, logout, request sin sesión o con una cookie inventada,
+    que ningún log contenga contraseñas, el secreto ni los tokens, y el
+    usuario sin empresa: el alta que falla a mitad no deja una empresa a
+    medias, el login siguiente la repara, y un login normal no crea otra.
+  - `transaction: false` en el adaptador. Se leyó su código: con PostgreSQL
+    no llama a `db.transaction`.
+  - La empresa y la membresía `owner` se crean juntas en un `db.batch`, que
+    es atómico (se probó contra Neon que un fallo revierte todo).
+  - El nombre de la empresa sale de un campo `nombreEmpresa` del registro; si
+    no viene, se usa el nombre del usuario.
+  - `empresa.slug` tiene un valor por defecto aleatorio, para que los inserts
+    del dominio (fixtures, seeds) no lo necesiten.
+  - `membresia.rol` solo admite `owner` y `member` (restricción `check`).
+  - `membresia` e `invitacion` referencian a `empresa` con RESTRICT, como el
+    resto del dominio; `sesion` y `cuenta_acceso` se borran con el usuario.
+- **Riesgos señalados por la IA:** el usuario lo inserta Better Auth antes de
+  crear la empresa y sin transacción, así que un fallo deja un usuario sin
+  empresa hasta su próximo login. Ese registro responde 500 y el email queda
+  tomado: la web (#17) tiene que sugerir iniciar sesión. Dos logins
+  simultáneos de un usuario sin empresa pueden crear dos empresas (carrera
+  aceptada en el ADR-0017). Si se implementan invitaciones, el hook tiene que
+  cambiar. Los tests automáticos usan PGlite, no el driver HTTP de Neon ni
+  workerd: la atomicidad de `db.batch` se verificó contra Neon con un script,
+  no con un test automático.
+- **Verificación técnica:** contra `wrangler dev` (workerd) y la rama `dev`
+  de Neon: registro, login correcto e incorrecto, logout, sesión, empresa
+  activa, cookie `HttpOnly; Secure; SameSite=Lax` y 403 para un origen no
+  confiable. Los logs no muestran contraseñas, emails ni tokens. Pasan lint,
+  formato, typecheck y los tests del monorepo. Para comprobar que los tests
+  de auth detectan fallas, se rompió a propósito el hook de sesión (empresa
+  activa vacía) y el rol de la membresía: en cada caso falló el test que
+  corresponde. Después del refactor se repitió la prueba a mano contra
+  `wrangler dev` y la rama `dev` de Neon, con el mismo resultado: el registro
+  por `db.batch` crea la empresa y la membresía y deja la empresa activa en la
+  sesión. Con la reparación también se probó contra Neon: a un usuario de
+  prueba se le borraron la empresa y la membresía (como tras un registro
+  fallido), y el login siguiente le creó una empresa con su nombre, como
+  `owner` y activa en la sesión; un login normal no crea otra. También se
+  repitió contra Neon, con `escrituraAtomicaNeon` (el código actual), que un
+  fallo a mitad del batch revierte todo: una empresa válida seguida de una
+  membresía que viola una clave foránea no deja la empresa guardada, mientras
+  que el mismo batch sin la sentencia inválida sí la guarda.
+- **Validación y corrección humana:** pendiente. La escribe y la firma quien
+  apruebe el PR.
+
+## 2026-12-16 — Endpoints del dashboard (#26)
+
+- **Problema abordado:** exponer por REST la capa de cálculo para el dashboard,
+  con el `empresaId` solo desde la sesión, aunque el middleware de Better Auth
+  (#15) todavía no existe.
+- **Prompt / Herramienta:** Claude Code (Claude Opus 5.5). *«Arrancá con los
+  endpoints del dashboard»*, sobre el issue #26.
+- **Código / Arquitectura generada:** `GET /v1/dashboard/resumen`,
+  `/gastos-por-categoria` y `/evolucion` en `modules/dashboard/routes.ts`;
+  `periodoSchema` en `shared`; `validar()` con el `validator` de Hono y Zod;
+  `requireSesion()` con una función `resolveSesion` inyectable por `AppDeps`,
+  que por defecto responde 401 y deja `empresaId` y `usuarioId` en el contexto
+  de `AppEnvAutenticado` (#50); `Cache-Control: no-store` en `/v1`;
+  `getMovimientosSinCategoria` en la capa de cálculo; tests contra PGlite con
+  el fixture de cifras conocidas y casos de aislamiento.
+- **Riesgos señalados por la IA:** `validar()` usa el `validator` de Hono en
+  vez de `@hono/zod-validator` (02-arquitectura-api §3) para no sumar una
+  dependencia; la forma del error es la misma. No hay `service.ts` porque no
+  hay reglas que agregar. Sin #15 todo `/v1` responde 401 en producción. La
+  latencia p95 contra Neon no se midió.
+- **Validación y corrección humana:** pendiente. Firmado por el integrante
+  (@usuario).
+
+## 2026-12-19 — Middleware de sesión y capa de datos por empresa (#15)
+
+- **Problema abordado:** `/v1` respondía siempre 401 porque faltaba conectar la
+  sesión de Better Auth con el `empresaId` del contexto, y no había una capa de
+  datos que obligara a filtrar por empresa.
+- **Prompt / Herramienta:** Claude Code (Claude Opus 5.5). El integrante pidió
+  implementar el #15, el paso acordado después del registro y el login (#14):
+  que `/v1` tome la empresa y el usuario de la sesión de Better Auth, y que
+  ninguna consulta de negocio pueda salir sin el filtro por empresa. La IA
+  trabajó con los criterios de aceptación del issue, los ADR 0011, 0012 y 0016,
+  y el comentario de @colosoler en el #15, que pedía completar la función
+  `resolveSesion` del #26 en vez de crear otro middleware. Al revisar el
+  resultado, el integrante preguntó si convenía filtrar las bajas antes de
+  buscar la membresía, si los códigos de error respetaban un solo idioma y cómo
+  mitigar los riesgos señalados.
+- **Código / Arquitectura generada:** `resolve-session.ts`, que completa la
+  función `resolveSesion` que dejó el #26; `repos(db, empresaId)` en
+  `apps/api/src/repos`; `ErrorDominio` en `lib/errors.ts`; `no-store` también en
+  `/api/auth/*`; tests de sesión, repos y errores; 02-arquitectura-api §1, §2.1
+  y §5.
+- **Decisiones para revisar:**
+  - **La empresa activa de la sesión no alcanza.** En cada request se comprueba
+    la membresía y el `deleted_at` del usuario y de la empresa. Cuesta una
+    consulta más por request; a cambio, una baja corta el acceso en el momento.
+  - **Todos los rechazos son el mismo 401.** No se le dice al cliente si fue por
+    una baja o por falta de membresía.
+  - **El login rechaza las bajas** con 403, a pedido del integrante: la primera
+    versión dejaba iniciar sesión y recién `/v1` respondía 401. Se comprueba en
+    el hook que crea la sesión (ADR-0017), con la contraseña ya verificada, así
+    que el motivo no lo ve quien no la conoce. A quien tiene su única empresa de
+    baja no se le crea otra.
+  - **`/v1` no renueva la sesión** (`disableRefresh`). Si la renovara, la base
+    tendría el vencimiento nuevo y el navegador, la cookie vieja.
+  - **Un repo genérico por tabla**, en lugar de escribir a mano el filtro en
+    cada módulo. `empresaId` e `id` se descartan también en ejecución, no solo
+    en los tipos, por si llega un objeto armado con datos del cliente.
+  - **Códigos de error:** una ruta inexistente pasa de `not_found` a
+    `no_encontrado`, y una `HTTPException` ya no usa su mensaje como código. Es
+    lo que señaló la validación del ADR-0016. El integrante notó que quedaban
+    dos en inglés: `internal_error` y `http_error` pasan a `error_interno` y
+    `error_http`. Los de `/api/auth/*` siguen en inglés, como los de Better Auth.
+- **Riesgos señalados por la IA:**
+  - Los repos no comprueban las referencias: un `categoriaId` de otra empresa
+    se guarda si el service no lo busca antes. Lo prueba el #16.
+  - `donde` recibe SQL escrito por el módulo. Va entre paréntesis para que un
+    `or` no anule el filtro, pero una subconsulta a otra tabla tiene que filtrar
+    por empresa por su cuenta.
+  - La capa de cálculo sigue recibiendo `empresaId` como argumento: no usa los
+    repos.
+  - Una sesión abierta antes de una baja sigue existiendo para Better Auth y
+    recibe 401 en `/v1`. La web (#17) tiene que cerrarla ante ese 401, para no
+    entrar en un bucle entre el login y el panel.
+  - Si la web no consulta `/api/auth/get-session`, la sesión vence a los 7 días
+    aunque el usuario esté activo.
+- **Verificación técnica:** typecheck, lint, formato, build y tests del
+  monorepo. Se rompieron a propósito once protecciones, de a una (bajas de
+  usuario y de empresa, en `/v1` y en el login, membresía, renovación,
+  paréntesis del filtro, `empresaId` al crear y al actualizar, filtro al buscar
+  por id), y en cada caso falló al menos un test. Contra `wrangler dev` y la rama `dev` de Neon:
+  registro, `/v1/dashboard/resumen` con sesión (200), sin sesión y después del
+  logout (401), sin período (400) y ruta inexistente (404). También el login con
+  el usuario y con la empresa de baja (403, sin cookie), y de nuevo sin bajas
+  (200).
+- **Validación y corrección humana:** pendiente. La escribe y la firma quien
+  apruebe el PR.

@@ -33,6 +33,7 @@ pagar).
 | [0014](./0014-staging-de-imports.md) | Las filas de un import esperan en una tabla aparte hasta confirmarse (precisa a 0005) | Aceptada |
 | [0015](./0015-vercel-ai-sdk.md) | Vercel AI SDK como cliente del LLM (precisa a 0010) | Aceptada |
 | [0016](./0016-contratos-zod-y-capas.md) | Contratos Zod compartidos y capas fijas en la API (precisa a 0001) | Aceptada |
+| [0017](./0017-usuario-sin-empresa.md) | La empresa del alta se asegura al crear la sesión (precisa a 0012) | Aceptada |
 
 
 ## Estados posibles

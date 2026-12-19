@@ -63,14 +63,14 @@ describe("middleware", () => {
     const text = await res.text();
 
     expect(res.status).toBe(500);
-    expect(JSON.parse(text)).toMatchObject({ error: "internal_error" });
+    expect(JSON.parse(text)).toMatchObject({ error: "error_interno" });
     expect(text).not.toContain("detalle interno sensible");
   });
 
   it("ruta inexistente responde 404 en JSON", async () => {
     const res = await createApp({ pingDatabase: async () => {} }).request("/nada", {}, env);
     expect(res.status).toBe(404);
-    expect(await res.json()).toMatchObject({ error: "not_found" });
+    expect(await res.json()).toMatchObject({ error: "no_encontrado" });
   });
 
   it("CORS refleja solo orígenes de la lista blanca", async () => {
