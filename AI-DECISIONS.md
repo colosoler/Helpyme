@@ -671,3 +671,69 @@ Como riesgos pendientes, los tests todavía se ejecutan en Node y no en workerd,
   latencia p95 contra Neon no se midió.
 - **Validación y corrección humana:** pendiente. Firmado por el integrante
   (@usuario).
+
+## 2026-12-19 — Middleware de sesión y capa de datos por empresa (#15)
+
+- **Problema abordado:** `/v1` respondía siempre 401 porque faltaba conectar la
+  sesión de Better Auth con el `empresaId` del contexto, y no había una capa de
+  datos que obligara a filtrar por empresa.
+- **Prompt / Herramienta:** Claude Code (Claude Opus 5.5). El integrante pidió
+  implementar el #15, el paso acordado después del registro y el login (#14):
+  que `/v1` tome la empresa y el usuario de la sesión de Better Auth, y que
+  ninguna consulta de negocio pueda salir sin el filtro por empresa. La IA
+  trabajó con los criterios de aceptación del issue, los ADR 0011, 0012 y 0016,
+  y el comentario de @colosoler en el #15, que pedía completar la función
+  `resolveSesion` del #26 en vez de crear otro middleware. Al revisar el
+  resultado, el integrante preguntó si convenía filtrar las bajas antes de
+  buscar la membresía, si los códigos de error respetaban un solo idioma y cómo
+  mitigar los riesgos señalados.
+- **Código / Arquitectura generada:** `resolve-session.ts`, que completa la
+  función `resolveSesion` que dejó el #26; `repos(db, empresaId)` en
+  `apps/api/src/repos`; `ErrorDominio` en `lib/errors.ts`; `no-store` también en
+  `/api/auth/*`; tests de sesión, repos y errores; 02-arquitectura-api §1, §2.1
+  y §5.
+- **Decisiones para revisar:**
+  - **La empresa activa de la sesión no alcanza.** En cada request se comprueba
+    la membresía y el `deleted_at` del usuario y de la empresa. Cuesta una
+    consulta más por request; a cambio, una baja corta el acceso en el momento.
+  - **Todos los rechazos son el mismo 401.** No se le dice al cliente si fue por
+    una baja o por falta de membresía.
+  - **El login rechaza las bajas** con 403, a pedido del integrante: la primera
+    versión dejaba iniciar sesión y recién `/v1` respondía 401. Se comprueba en
+    el hook que crea la sesión (ADR-0017), con la contraseña ya verificada, así
+    que el motivo no lo ve quien no la conoce. A quien tiene su única empresa de
+    baja no se le crea otra.
+  - **`/v1` no renueva la sesión** (`disableRefresh`). Si la renovara, la base
+    tendría el vencimiento nuevo y el navegador, la cookie vieja.
+  - **Un repo genérico por tabla**, en lugar de escribir a mano el filtro en
+    cada módulo. `empresaId` e `id` se descartan también en ejecución, no solo
+    en los tipos, por si llega un objeto armado con datos del cliente.
+  - **Códigos de error:** una ruta inexistente pasa de `not_found` a
+    `no_encontrado`, y una `HTTPException` ya no usa su mensaje como código. Es
+    lo que señaló la validación del ADR-0016. El integrante notó que quedaban
+    dos en inglés: `internal_error` y `http_error` pasan a `error_interno` y
+    `error_http`. Los de `/api/auth/*` siguen en inglés, como los de Better Auth.
+- **Riesgos señalados por la IA:**
+  - Los repos no comprueban las referencias: un `categoriaId` de otra empresa
+    se guarda si el service no lo busca antes. Lo prueba el #16.
+  - `donde` recibe SQL escrito por el módulo. Va entre paréntesis para que un
+    `or` no anule el filtro, pero una subconsulta a otra tabla tiene que filtrar
+    por empresa por su cuenta.
+  - La capa de cálculo sigue recibiendo `empresaId` como argumento: no usa los
+    repos.
+  - Una sesión abierta antes de una baja sigue existiendo para Better Auth y
+    recibe 401 en `/v1`. La web (#17) tiene que cerrarla ante ese 401, para no
+    entrar en un bucle entre el login y el panel.
+  - Si la web no consulta `/api/auth/get-session`, la sesión vence a los 7 días
+    aunque el usuario esté activo.
+- **Verificación técnica:** typecheck, lint, formato, build y tests del
+  monorepo. Se rompieron a propósito once protecciones, de a una (bajas de
+  usuario y de empresa, en `/v1` y en el login, membresía, renovación,
+  paréntesis del filtro, `empresaId` al crear y al actualizar, filtro al buscar
+  por id), y en cada caso falló al menos un test. Contra `wrangler dev` y la rama `dev` de Neon:
+  registro, `/v1/dashboard/resumen` con sesión (200), sin sesión y después del
+  logout (401), sin período (400) y ruta inexistente (404). También el login con
+  el usuario y con la empresa de baja (403, sin cookie), y de nuevo sin bajas
+  (200).
+- **Validación y corrección humana:** pendiente. La escribe y la firma quien
+  apruebe el PR.

@@ -151,7 +151,10 @@ describe("validación y sesión", () => {
 
   it("sin sesión responde 401 y no consulta la base", async () => {
     const getDb = vi.fn(() => db);
-    const sinSesion = createApp({ getDb });
+    const sinSesion = createApp({
+      resolveSesion: async () => null,
+      getDb,
+    });
     const res = await sinSesion.request(`/v1/dashboard/resumen?${octubre}`, {}, env);
 
     expect(res.status).toBe(401);

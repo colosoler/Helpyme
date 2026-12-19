@@ -1,6 +1,7 @@
 import { type DbBase, type EscrituraAtomica, schema } from "@helpyme/db";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { APIError } from "better-auth/api";
 import { organization } from "better-auth/plugins";
 import { eq } from "drizzle-orm";
 
@@ -16,6 +17,15 @@ export interface AuthEnv {
   BETTER_AUTH_URL: string;
   trustedOrigins: string[];
 }
+
+/**
+ * Rechazos del login por una baja lógica, que Better Auth no conoce. Salen por
+ * /api/auth, así que siguen el formato de sus códigos y no el de /v1.
+ */
+const BAJA = {
+  usuario: { code: "USER_DEACTIVATED", message: "Tu usuario está dado de baja." },
+  empresa: { code: "COMPANY_DEACTIVATED", message: "Tu empresa está dada de baja." },
+};
 
 /** Configuración de auth a partir de los bindings del Worker; falla si falta algo. */
 export function configAuth(env: {
@@ -50,21 +60,32 @@ export function crearAuth(db: DbBase, escrituraAtomica: EscrituraAtomica, env: A
    * sin transacción: si las escrituras fallan, el registro responde error y
    * el usuario queda sin empresa. El login siguiente pasa por acá y la crea,
    * con el nombre del usuario (ADR-0017).
+   *
+   * Si el usuario o todas sus empresas están dados de baja, responde 403 y la
+   * sesión no se crea. El login llega acá con la contraseña ya verificada: el
+   * motivo solo lo ve quien la conoce.
    */
   async function asegurarEmpresa(usuarioId: string, body: unknown): Promise<string> {
-    const [membresia] = await db
-      .select({ empresaId: schema.membresia.empresaId })
-      .from(schema.membresia)
-      .where(eq(schema.membresia.usuarioId, usuarioId))
-      .limit(1);
-    if (membresia) return membresia.empresaId;
-
-    const [usuario] = await db
-      .select({ nombre: schema.usuario.nombre })
+    // Una fila por membresía; si no tiene ninguna, una sola con `empresaId` null.
+    const filas = await db
+      .select({
+        nombre: schema.usuario.nombre,
+        usuarioBaja: schema.usuario.deletedAt,
+        empresaId: schema.membresia.empresaId,
+        empresaBaja: schema.empresa.deletedAt,
+      })
       .from(schema.usuario)
-      .where(eq(schema.usuario.id, usuarioId))
-      .limit(1);
+      .leftJoin(schema.membresia, eq(schema.membresia.usuarioId, schema.usuario.id))
+      .leftJoin(schema.empresa, eq(schema.empresa.id, schema.membresia.empresaId))
+      .where(eq(schema.usuario.id, usuarioId));
+    const [usuario] = filas;
     if (!usuario) throw new Error("La sesión es de un usuario que no existe");
+    if (usuario.usuarioBaja) throw APIError.from("FORBIDDEN", BAJA.usuario);
+
+    const vigente = filas.find((f) => f.empresaId && !f.empresaBaja);
+    if (vigente?.empresaId) return vigente.empresaId;
+    // Tiene empresa, pero de baja: no es un alta a medias, no se le crea otra.
+    if (usuario.empresaId) throw APIError.from("FORBIDDEN", BAJA.empresa);
 
     const { nombreEmpresa } = (body ?? {}) as { nombreEmpresa?: unknown };
     const nombre =

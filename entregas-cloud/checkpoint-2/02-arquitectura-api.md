@@ -17,7 +17,10 @@ apps/api/src/
   index.ts          entrada del Worker: fetch, queue y scheduled
   app.ts            arma Hono, middleware global y monta los módulos
   env.ts            bindings y variables del contexto
-  middleware/       contexto del request, CORS, errores, sesión, empresaId
+  auth.ts           configuración de Better Auth
+  resolve-session.ts  de la cookie al empresaId y el usuarioId
+  middleware/       contexto del request, CORS, errores, sesión, no-store
+  repos/            acceso a datos atado a una empresa (sección 2.1)
   modules/
     accounts/       cuentas y categorías
     imports/        incluye statement/: lectura y normalización de extractos
@@ -80,12 +83,33 @@ resuelve a partir de la organización activa de Better Auth
 ([ADR-0012](../checkpoint-1/adr/0012-empresa-es-la-organizacion.md)) y lo deja
 en el contexto. Ningún endpoint lo acepta por parámetro, cuerpo ni header.
 
+En cada request comprueba además que la membresía siga existiendo y que ni el
+usuario ni la empresa tengan `deleted_at`. Si algo no se cumple, responde `401
+no_autenticado`, igual que sin sesión. Las rutas de `/v1` no renuevan la sesión,
+porque la cookie renovada no llegaría al navegador: la renueva
+`GET /api/auth/get-session`, que la web tiene que consultar.
+
+El login de un usuario dado de baja, o cuyas empresas lo están todas, responde
+`403` con el código `USER_DEACTIVATED` o `COMPANY_DEACTIVATED` y no crea la
+sesión. Una sesión abierta antes de la baja sigue existiendo para Better Auth,
+pero recibe `401` en `/v1`: ante ese `401`, la web cierra la sesión
+(`POST /api/auth/sign-out`) antes de ir al login.
+
 Los repos se crean ya atados a la empresa:
 
 ```ts
 const r = repos(db, empresaId);
-await r.movimientos.listar(filtros); // el WHERE empresa_id = … lo pone el repo
+await r.movimientos.listar({ donde, orden, limite }); // empresa_id = … lo pone el repo
+
+const [movimiento] = await r.movimientos.actualizar(id, { categoriaId });
+if (!movimiento) throw noEncontrado(); // no existe o es de otra empresa
 ```
+
+`repos` trae `listar`, `obtener`, `crear`, `actualizar` y `eliminar` para cada
+tabla de negocio (`repos/company-table.ts`). Las escrituras devuelven las filas
+afectadas y se pueden sumar a una `EscrituraAtomica` con `repos(tx, empresaId)`.
+Si un módulo necesita otra consulta, la escribe en su `repo.ts` a partir de
+`repoDeEmpresa` y reemplaza la entrada de su tabla en `repos/index.ts`.
 
 No existe una función de repo que reciba `empresaId` como argumento suelto.
 Atar el repo a la empresa le da el contexto, pero no alcanza: **cada consulta
@@ -179,8 +203,8 @@ nunca puede quedar mal aunque falle el código.
 - **Listados:** paginación por cursor, con `{ items, siguienteCursor }`.
 - **Operaciones largas:** `202 Accepted` con el id del recurso, y el cliente
   consulta el estado (imports).
-- **Caché:** toda respuesta de `/v1` lleva `Cache-Control: no-store`
-  (ADR-0011).
+- **Caché:** toda respuesta de `/v1` y de `/api/auth` lleva
+  `Cache-Control: no-store` (ADR-0011).
 - **Errores:** siempre con la misma forma.
 
 ```json
@@ -209,9 +233,13 @@ un `requestId`.
 | No existe o es de otra empresa | 404 `no_encontrado` |
 | Estado incompatible | 409 con código propio (`import_no_confirmable`) |
 | Límite de uso del chat | 429 `limite_alcanzado` |
-| Cualquier otro | 500 `internal_error`, sin detalle al cliente |
+| Cualquier otro | 500 `error_interno`, sin detalle al cliente |
 
 Un recurso de otra empresa responde **404, no 403**: no se confirma que exista.
+Una ruta inexistente usa el mismo código, `no_encontrado`.
+
+**Excepción:** las rutas de `/api/auth/*` responden los errores con el formato de
+Better Auth (`{ code, message }`), no con este. La web tiene que manejar los dos.
 
 ## 6. Catálogo inicial de endpoints
 

@@ -345,6 +345,99 @@ describe("usuario sin empresa", () => {
   });
 });
 
+describe("usuario o empresa dados de baja", () => {
+  const clave = "una-clave-larga-1";
+  const entrar = (email: string, password = clave) => post("/sign-in/email", { email, password });
+
+  async function sesionesDe(email: string) {
+    return db
+      .select({ id: schema.sesion.id })
+      .from(schema.sesion)
+      .innerJoin(schema.usuario, eq(schema.usuario.id, schema.sesion.usuarioId))
+      .where(eq(schema.usuario.email, email));
+  }
+
+  async function bajaUsuario(email: string, deletedAt: Date | null = new Date()) {
+    await db.update(schema.usuario).set({ deletedAt }).where(eq(schema.usuario.email, email));
+  }
+
+  async function bajaEmpresa(email: string) {
+    const empresaId = (await empresaDe(email))?.empresa.id as string;
+    await db
+      .update(schema.empresa)
+      .set({ deletedAt: new Date() })
+      .where(eq(schema.empresa.id, empresaId));
+  }
+
+  /** 403 con su código, sin cookie y sin una sesión nueva en la base. */
+  async function esperarRechazo(email: string, code: string) {
+    const antes = await sesionesDe(email);
+    const res = await entrar(email);
+
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ code, message: expect.stringContaining("de baja") });
+    expect(cookieDeSesion(res)).toBeUndefined();
+    expect(await sesionesDe(email)).toEqual(antes);
+  }
+
+  it("rechaza el login de un usuario dado de baja", async () => {
+    const email = emailNuevo();
+    await registrar(email, clave);
+    await bajaUsuario(email);
+
+    await esperarRechazo(email, "USER_DEACTIVATED");
+  });
+
+  it("rechaza el login si la empresa está dada de baja, y no le crea otra", async () => {
+    const email = emailNuevo();
+    await registrar(email, clave);
+    await bajaEmpresa(email);
+    const empresas = await contarEmpresas();
+
+    await esperarRechazo(email, "COMPANY_DEACTIVATED");
+    expect(await contarEmpresas()).toBe(empresas);
+  });
+
+  it("con la contraseña incorrecta no revela la baja", async () => {
+    const email = emailNuevo();
+    await registrar(email, clave);
+    const normal = await entrar(email, "clave-equivocada");
+    await bajaUsuario(email);
+
+    const deBaja = await entrar(email, "clave-equivocada");
+
+    expect(deBaja.status).toBe(401);
+    expect(await deBaja.json()).toEqual(await normal.json());
+  });
+
+  it("si tiene otra empresa vigente, entra con esa", async () => {
+    const email = emailNuevo();
+    await registrar(email, clave);
+    await bajaEmpresa(email);
+    const usuarioId = (await usuarioPorEmail(email))?.id as string;
+    const [otra] = await db.insert(schema.empresa).values({ nombre: "Otra SA" }).returning();
+    const empresaId = otra?.id as string;
+    await db.insert(schema.membresia).values({ empresaId, usuarioId, rol: "owner" });
+
+    const res = await entrar(email);
+
+    expect(res.status).toBe(200);
+    expect(await (await getSesion(cookieDe(res))).json()).toMatchObject({
+      session: { activeOrganizationId: empresaId },
+    });
+  });
+
+  it("si se revierte la baja, vuelve a entrar", async () => {
+    const email = emailNuevo();
+    await registrar(email, clave);
+    await bajaUsuario(email);
+    expect((await entrar(email)).status).toBe(403);
+
+    await bajaUsuario(email, null);
+    expect((await entrar(email)).status).toBe(200);
+  });
+});
+
 describe("sin sesión", () => {
   it("get-session sin cookie no devuelve sesión", async () => {
     const res = await getSesion();
