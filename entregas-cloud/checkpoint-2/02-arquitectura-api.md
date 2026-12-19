@@ -17,7 +17,10 @@ apps/api/src/
   index.ts          entrada del Worker: fetch, queue y scheduled
   app.ts            arma Hono, middleware global y monta los módulos
   env.ts            bindings y variables del contexto
-  middleware/       contexto del request, CORS, errores, sesión, empresaId
+  auth.ts           configuración de Better Auth
+  resolve-session.ts  de la cookie al empresaId y el usuarioId
+  middleware/       contexto del request, CORS, errores, sesión, no-store
+  repos/            acceso a datos atado a una empresa (sección 2.1)
   modules/
     accounts/       cuentas y categorías
     imports/        incluye statement/: lectura y normalización de extractos
@@ -80,12 +83,33 @@ resuelve a partir de la organización activa de Better Auth
 ([ADR-0012](../checkpoint-1/adr/0012-empresa-es-la-organizacion.md)) y lo deja
 en el contexto. Ningún endpoint lo acepta por parámetro, cuerpo ni header.
 
+En cada request comprueba además que la membresía siga existiendo y que ni el
+usuario ni la empresa tengan `deleted_at`. Si algo no se cumple, responde `401
+no_autenticado`, igual que sin sesión. Las rutas de `/v1` no renuevan la sesión,
+porque la cookie renovada no llegaría al navegador: la renueva
+`GET /api/auth/get-session`, que la web tiene que consultar.
+
+El login de un usuario dado de baja, o cuyas empresas lo están todas, responde
+`403` con el código `USER_DEACTIVATED` o `COMPANY_DEACTIVATED` y no crea la
+sesión. Una sesión abierta antes de la baja sigue existiendo para Better Auth,
+pero recibe `401` en `/v1`: ante ese `401`, la web cierra la sesión
+(`POST /api/auth/sign-out`) antes de ir al login.
+
 Los repos se crean ya atados a la empresa:
 
 ```ts
 const r = repos(db, empresaId);
-await r.movimientos.listar(filtros); // el WHERE empresa_id = … lo pone el repo
+await r.movimientos.listar({ donde, orden, limite }); // empresa_id = … lo pone el repo
+
+const [movimiento] = await r.movimientos.actualizar(id, { categoriaId });
+if (!movimiento) throw noEncontrado(); // no existe o es de otra empresa
 ```
+
+`repos` trae `listar`, `obtener`, `crear`, `actualizar` y `eliminar` para cada
+tabla de negocio (`repos/company-table.ts`). Las escrituras devuelven las filas
+afectadas y se pueden sumar a una `EscrituraAtomica` con `repos(tx, empresaId)`.
+Si un módulo necesita otra consulta, la escribe en su `repo.ts` a partir de
+`repoDeEmpresa` y reemplaza la entrada de su tabla en `repos/index.ts`.
 
 No existe una función de repo que reciba `empresaId` como argumento suelto.
 Atar el repo a la empresa le da el contexto, pero no alcanza: **cada consulta
@@ -119,12 +143,12 @@ por versiones falsas, sin red.
 Los esquemas de entrada y de salida se escriben **una vez**, con Zod, en
 `packages/shared/src/schemas/`, y los usan los dos lados:
 
-- **API:** cada ruta valida con `validar()` de `middleware/validate.ts`, un
-  envoltorio de `zValidator` (`@hono/zod-validator`) con un hook compartido.
-  Una entrada inválida nunca llega al service. El hook hace falta porque, sin
-  él, `zValidator` responde por su cuenta con el resultado de Zod y ese camino
-  no pasa por el manejador de errores: la respuesta no tendría la forma de la
-  sección 5.
+- **API:** cada ruta valida con `validar()` de `middleware/validate.ts`, que
+  pasa el esquema por el `validator` de Hono (`hono/validator`) con
+  `safeParse`. Una entrada inválida nunca llega al service: `validar()`
+  responde `400 validacion` con la forma de la sección 5. No se usa
+  `@hono/zod-validator` porque obligaría a un hook para dar esa misma forma, y
+  serían una dependencia y un hook más para lo mismo.
 - **Frontend:** los formularios validan con el mismo esquema antes de enviar.
 - **Tipos:** `z.infer<…>` en los dos lados, y el cliente tipado de Hono
   (`hc<AppType>`) le da al frontend los tipos de cada ruta sin escribirlos a
@@ -176,11 +200,13 @@ nunca puede quedar mal aunque falle el código.
   cifra pasa por `number` en el camino.
 - **Fechas:** `YYYY-MM-DD` para fechas contables; ISO 8601 con zona para
   instantes (`creado_en`).
-- **Listados:** paginación por cursor, con `{ items, siguienteCursor }`.
+- **Listados:** paginación por cursor, con `{ items, siguienteCursor }`. Las
+  cuentas y las categorías son pocas y alimentan selectores: van completas, con
+  `siguienteCursor: null`.
 - **Operaciones largas:** `202 Accepted` con el id del recurso, y el cliente
   consulta el estado (imports).
-- **Caché:** toda respuesta de `/v1` lleva `Cache-Control: no-store`
-  (ADR-0011).
+- **Caché:** toda respuesta de `/v1` y de `/api/auth` lleva
+  `Cache-Control: no-store` (ADR-0011).
 - **Errores:** siempre con la misma forma.
 
 ```json
@@ -208,10 +234,15 @@ un `requestId`.
 | Sin permiso por rol | 403 `sin_permiso` |
 | No existe o es de otra empresa | 404 `no_encontrado` |
 | Estado incompatible | 409 con código propio (`import_no_confirmable`) |
+| Nombre de categoría repetido en la empresa, sin distinguir mayúsculas | 409 `categoria_repetida` |
 | Límite de uso del chat | 429 `limite_alcanzado` |
-| Cualquier otro | 500 `internal_error`, sin detalle al cliente |
+| Cualquier otro | 500 `error_interno`, sin detalle al cliente |
 
 Un recurso de otra empresa responde **404, no 403**: no se confirma que exista.
+Una ruta inexistente usa el mismo código, `no_encontrado`.
+
+**Excepción:** las rutas de `/api/auth/*` responden los errores con el formato de
+Better Auth (`{ code, message }`), no con este. La web tiene que manejar los dos.
 
 ## 6. Catálogo inicial de endpoints
 
@@ -219,13 +250,13 @@ Un recurso de otra empresa responde **404, no 403**: no se confirma que exista.
 |---|---|---|---|
 | Auth | `/api/auth/*` | Registro, login y organizaciones; lo resuelve Better Auth | #14 |
 | Cuentas | `GET /v1/cuentas` · `POST /v1/cuentas` | Listar y crear cuentas | #18 |
-| | `GET /v1/categorias` · `POST /v1/categorias` · `PATCH /v1/categorias/:id` | Categorías de la empresa | #18 |
+| | `GET /v1/categorias` · `POST /v1/categorias` · `PATCH /v1/categorias/:id` | Categorías de la empresa; el `PATCH` solo cambia el nombre | #18 |
 | Imports | `POST /v1/imports` | Valida el archivo, lo guarda en R2, encola y responde `202` | #19 |
 | | `GET /v1/imports/:id` | Estado del import y, en `listo`, la previsualización de filas | #19, #23 |
 | | `POST /v1/imports/:id/confirm` | Aplica las correcciones de categoría y pasa las filas válidas a `movimiento` (sección 6.1) | #22 |
 | Movimientos | `GET /v1/movimientos` | Listado con filtros por fecha, cuenta y categoría, paginado | #22 |
 | | `PATCH /v1/movimientos/:id` | Cambiar la categoría de un movimiento ya confirmado; puede generar una regla | #22 |
-| Dashboard | `GET /v1/dashboard/resumen` | Saldo, ingresos y egresos del período | #26 |
+| Dashboard | `GET /v1/dashboard/resumen` | Saldo, ingresos, egresos y resultado de caja del período, y cantidad de movimientos sin categoría | #26 |
 | | `GET /v1/dashboard/gastos-por-categoria` | Gastos agrupados por categoría | #26 |
 | | `GET /v1/dashboard/evolucion` | Ingresos y egresos por mes | #26 |
 | Chat | `POST /v1/chat` | Turno del asesor con streaming | #28 |

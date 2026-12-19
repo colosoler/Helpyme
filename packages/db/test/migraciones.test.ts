@@ -91,7 +91,15 @@ describe("aislamiento multi-tenant", () => {
     `);
 
     // Sumar una tabla a esta lista es declarar que no guarda datos de una empresa.
-    expect(rows.map((r) => r.table_name)).toEqual(["empresa", "usuario"]);
+    // `sesion`, `cuenta_acceso` y `verificacion` son de Better Auth (#14): la
+    // sesión guarda la empresa activa, pero como referencia, no como dueña.
+    expect(rows.map((r) => r.table_name)).toEqual([
+      "cuenta_acceso",
+      "empresa",
+      "sesion",
+      "usuario",
+      "verificacion",
+    ]);
   });
 });
 
@@ -104,8 +112,11 @@ describe("identidad", () => {
       "created_at",
       "deleted_at",
       "email",
+      "email_verified",
       "id",
+      "image",
       "nombre",
+      "updated_at",
     ]);
   });
 });
