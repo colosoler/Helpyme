@@ -8,7 +8,9 @@ import { errorHandler, notFoundHandler } from "./middleware/error-handler";
 import { noStore } from "./middleware/no-store";
 import { requestContext } from "./middleware/request-context";
 import { requireSesion, type ResolveSesion } from "./middleware/session";
+import { categoriasRoutes, cuentasRoutes, type GetReposDeCuentas } from "./modules/accounts/routes";
 import { dashboardRoutes, type GetBaseCalculo } from "./modules/dashboard/routes";
+import { repos } from "./repos";
 import { crearResolveSesion } from "./resolve-session";
 import { type DatabasePing, healthRoutes } from "./routes/health";
 
@@ -17,6 +19,7 @@ export interface AppDeps {
   /** Arma Better Auth para un request; los tests lo arman sobre PGlite. */
   auth: (env: Bindings) => Auth;
   getDb: GetBaseCalculo;
+  getRepos: GetReposDeCuentas;
   resolveSesion: ResolveSesion;
 }
 
@@ -32,6 +35,7 @@ const defaultDeps: AppDeps = {
   },
   auth: authDelWorker,
   getDb: (env) => createDb(env.DATABASE_URL),
+  getRepos: (env, empresaId) => repos(createDb(env.DATABASE_URL), empresaId),
   resolveSesion: crearResolveSesion(authDelWorker, (env) => createDb(env.DATABASE_URL)),
 };
 
@@ -54,6 +58,8 @@ export function createApp(overrides: Partial<AppDeps> = {}) {
   // Todo /v1 exige sesión: los módulos se montan en `v1`, nunca en `app`.
   const v1 = new Hono<AppEnvAutenticado>();
   v1.use("*", requireSesion(deps.resolveSesion));
+  v1.route("/cuentas", cuentasRoutes(deps.getRepos));
+  v1.route("/categorias", categoriasRoutes(deps.getRepos));
   v1.route("/dashboard", dashboardRoutes(deps.getDb));
   app.route("/v1", v1);
 

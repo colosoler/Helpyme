@@ -4,6 +4,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError } from "better-auth/api";
 import { organization } from "better-auth/plugins";
 import { eq } from "drizzle-orm";
+import { valoresPorDefecto } from "./modules/accounts/defaults";
 
 /**
  * SPIKE #14 — Better Auth dentro del Worker, sobre el driver HTTP de Neon.
@@ -46,14 +47,14 @@ export function configAuth(env: {
 }
 
 /**
- * `escrituraAtomica` corre juntas la empresa y la membresía del alta: con
+ * `escrituraAtomica` corre juntas todas las escrituras del alta: con
  * Neon es `db.batch` y en los tests una transacción de PGlite, que no tiene
  * `batch`.
  */
 export function crearAuth(db: DbBase, escrituraAtomica: EscrituraAtomica, env: AuthEnv) {
   /**
-   * Devuelve la empresa del usuario y, si no tiene, crea la empresa y su
-   * membresía `owner` juntas (ADR-0012 §4).
+   * Devuelve la empresa del usuario y, si no tiene, crea juntas la empresa, su
+   * membresía `owner` (ADR-0012 §4) y su cuenta y categorías por defecto.
    *
    * En el registro, la empresa toma el nombre del campo `nombreEmpresa`, o el
    * del usuario si no viene. Better Auth inserta el usuario antes que esto y
@@ -96,6 +97,7 @@ export function crearAuth(db: DbBase, escrituraAtomica: EscrituraAtomica, env: A
     await escrituraAtomica((tx) => [
       tx.insert(schema.empresa).values({ id: empresaId, nombre, slug: empresaId }),
       tx.insert(schema.membresia).values({ empresaId, usuarioId, rol: "owner" }),
+      ...valoresPorDefecto(tx, empresaId),
     ]);
     return empresaId;
   }
@@ -153,6 +155,12 @@ export function crearAuth(db: DbBase, escrituraAtomica: EscrituraAtomica, env: A
     },
     plugins: [
       organization({
+        // Las empresas se crean solo en el alta (ADR-0012 y ADR-0017): por acá
+        // nacerían sin su cuenta ni sus categorías.
+        allowUserToCreateOrganization: false,
+        // La baja es lógica (03-modelo-datos §3.6). Este borrado es físico y
+        // quita las membresías antes de que la base lo rechace.
+        disableOrganizationDeletion: true,
         schema: {
           organization: { modelName: "empresa", fields: { name: "nombre" } },
           member: {

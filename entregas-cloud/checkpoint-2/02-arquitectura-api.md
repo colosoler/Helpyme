@@ -200,7 +200,9 @@ nunca puede quedar mal aunque falle el código.
   cifra pasa por `number` en el camino.
 - **Fechas:** `YYYY-MM-DD` para fechas contables; ISO 8601 con zona para
   instantes (`creado_en`).
-- **Listados:** paginación por cursor, con `{ items, siguienteCursor }`.
+- **Listados:** paginación por cursor, con `{ items, siguienteCursor }`. Las
+  cuentas y las categorías son pocas y alimentan selectores: van completas, con
+  `siguienteCursor: null`.
 - **Operaciones largas:** `202 Accepted` con el id del recurso, y el cliente
   consulta el estado (imports).
 - **Caché:** toda respuesta de `/v1` y de `/api/auth` lleva
@@ -232,6 +234,7 @@ un `requestId`.
 | Sin permiso por rol | 403 `sin_permiso` |
 | No existe o es de otra empresa | 404 `no_encontrado` |
 | Estado incompatible | 409 con código propio (`import_no_confirmable`) |
+| Nombre de categoría repetido en la empresa, sin distinguir mayúsculas | 409 `categoria_repetida` |
 | Límite de uso del chat | 429 `limite_alcanzado` |
 | Cualquier otro | 500 `error_interno`, sin detalle al cliente |
 
@@ -247,7 +250,7 @@ Better Auth (`{ code, message }`), no con este. La web tiene que manejar los dos
 |---|---|---|---|
 | Auth | `/api/auth/*` | Registro, login y organizaciones; lo resuelve Better Auth | #14 |
 | Cuentas | `GET /v1/cuentas` · `POST /v1/cuentas` | Listar y crear cuentas | #18 |
-| | `GET /v1/categorias` · `POST /v1/categorias` · `PATCH /v1/categorias/:id` | Categorías de la empresa | #18 |
+| | `GET /v1/categorias` · `POST /v1/categorias` · `PATCH /v1/categorias/:id` | Categorías de la empresa; el `PATCH` solo cambia el nombre | #18 |
 | Imports | `POST /v1/imports` | Valida el archivo, lo guarda en R2, encola y responde `202` | #19 |
 | | `GET /v1/imports/:id` | Estado del import y, en `listo`, la previsualización de filas | #19, #23 |
 | | `POST /v1/imports/:id/confirm` | Aplica las correcciones de categoría y pasa las filas válidas a `movimiento` (sección 6.1) | #22 |

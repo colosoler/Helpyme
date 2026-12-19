@@ -230,6 +230,10 @@ porque una categorización incorrecta propaga error a todos los indicadores. Es
 preferible que el usuario vea que faltan 12 movimientos por clasificar a que el
 sistema los meta en «Otros» y muestre un resultado que parece completo.
 
+Por eso las categorías con las que nace una empresa no incluyen «Otros». Se
+crean junto con una cuenta «Cuenta principal», en la misma escritura atómica que
+la empresa, para que pueda subir su primer extracto sin configurar nada.
+
 ### 3.4 `mensaje.tool_calls` en `jsonb`
 
 Se persiste **qué funciones invocó el modelo y con qué argumentos** en cada

@@ -1,4 +1,5 @@
 import { type DbBase, schema } from "@helpyme/db";
+import { categoriasRepo, cuentasRepo } from "../modules/accounts/repo";
 import { repoDeEmpresa } from "./company-table";
 
 /**
@@ -14,8 +15,8 @@ import { repoDeEmpresa } from "./company-table";
  */
 export function repos(db: DbBase, empresaId: string) {
   return {
-    cuentas: repoDeEmpresa(db, empresaId, schema.cuenta),
-    categorias: repoDeEmpresa(db, empresaId, schema.categoria),
+    cuentas: cuentasRepo(db, empresaId),
+    categorias: categoriasRepo(db, empresaId),
     reglasCategoria: repoDeEmpresa(db, empresaId, schema.reglaCategoria),
     imports: repoDeEmpresa(db, empresaId, schema.imports),
     importFilas: repoDeEmpresa(db, empresaId, schema.importFila),

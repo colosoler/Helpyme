@@ -737,3 +737,56 @@ Como riesgos pendientes, los tests todavía se ejecutan en Node y no en workerd,
   (200).
 - **Validación y corrección humana:** pendiente. La escribe y la firma quien
   apruebe el PR.
+
+## 2026-12-19 — Cuentas y categorías, con valores por defecto (#18)
+
+- **Problema abordado:** un import necesita una cuenta de destino y categorías
+  donde clasificar, y una empresa recién creada no tenía ninguna de las dos.
+- **Prompt / Herramienta:** Claude Code (Claude Opus 5.5). *«fijate cómo está el
+  #13 y arrancá con el #18»* y, sobre la primera lista, *«Las categorías no podes
+  tomarlas de alguna app ya consolidada como puede ser mercado pago o alguna app
+  bancaria similar?»*. La IA trabajó con los criterios de aceptación del
+  issue, el comentario que pide crear los valores en el alta de la empresa, los
+  ADR 0012, 0016 y 0017, y el catálogo de 02-arquitectura-api.
+- **Código / Arquitectura generada:** módulo `accounts` (rutas, service, repo y
+  valores por defecto), `GET` y `POST` de `/v1/cuentas` y `/v1/categorias`,
+  `PATCH /v1/categorias/:id`, sus esquemas en `packages/shared`, y el alta de la
+  empresa ampliada en `auth.ts`. No cambia el esquema de la base.
+- **Decisiones para revisar:**
+  - **Las categorías base las propuso la IA y se compararon con dos fuentes:** el
+    [plan de cuentas modelo para PyMEs de YoFacturo](https://yo-facturo.com/herramientas/plan-de-cuentas/)
+    y los [tipos de cuenta de QuickBooks](https://quickbooks.intuit.com/learn-support/en-uk/help-article/chart-accounts/understanding-detail-types-quickbooks-online/L9IuTxhDc_GB_en_GB)
+    (versión del Reino Unido). Dante Barbe preguntó si se podían tomar de Mercado
+    Pago o de un banco. Se descartó porque clasifican gastos personales y no se
+    encontró publicada su lista completa. De la comparación salieron cuatro
+    categorías nuevas (seguros, mantenimiento, intereses pagados y software) y
+    sumar las comisiones de cobro a las bancarias. Son 4 de ingreso y 14 de
+    egreso, en `modules/accounts/defaults.ts`. No hay «Otros» a propósito, por
+    03-modelo-datos §3.3.
+  - **Los valores se crean en la misma escritura atómica que la empresa.** Si
+    algo falla no queda nada, y el login siguiente crea todo (ADR-0017).
+  - **El nombre repetido no distingue mayúsculas** y vale también entre ingresos
+    y egresos. El índice único sí las distingue: cubre solo dos pedidos con el
+    mismo nombre exacto al mismo tiempo.
+  - **El `PATCH` solo cambia el nombre.** El issue no lo pide, pero el catálogo se
+    lo asigna. Cambiar el tipo reclasificaría movimientos ya cargados.
+  - **Se desactivaron dos rutas de Better Auth**, `organization/create` y
+    `organization/delete`. La primera crearía empresas sin estos valores. La
+    segunda borra las membresías y después falla al borrar la empresa: se
+    comprobó que la empresa queda y su membresía se pierde.
+- **Riesgos señalados por la IA:**
+  - **No se puede declarar el saldo de la cuenta por defecto:** nace sin saldo
+    inicial y no hay una ruta para editar cuentas, ni en el issue ni en el
+    catálogo. Hasta que exista, esa cuenta queda fuera del saldo consolidado.
+  - Las empresas creadas antes de este cambio no reciben los valores. Hoy solo
+    hay usuarios de prueba.
+  - Dos altas simultáneas con el mismo nombre y distintas mayúsculas pueden
+    entrar las dos.
+- **Verificación técnica:** typecheck, lint, formato y tests del monorepo, con
+  registros reales sobre PGlite. Se quitó cada protección por separado y en los
+  siete casos falló al menos un test. El de los pedidos simultáneos al principio
+  no detectaba nada y se reescribió. Además, contra `wrangler dev` y la rama
+  `dev` de Neon: valores por defecto, altas, 401, 404, 409 y cinco rondas de
+  cuatro altas simultáneas, siempre con una sola aceptada.
+- **Validación y corrección humana:** pendiente. La escribe y la firma quien
+  apruebe el PR.
