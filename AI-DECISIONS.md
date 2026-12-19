@@ -737,3 +737,55 @@ Como riesgos pendientes, los tests todavía se ejecutan en Node y no en workerd,
   (200).
 - **Validación y corrección humana:** pendiente. La escribe y la firma quien
   apruebe el PR.
+
+## 2026-12-19 — Registro, login y layout autenticado en la web (#17)
+
+- **Problema abordado:** la web era una sola página con el estado de la API. No
+  había forma de registrarse, iniciar sesión ni proteger una página.
+- **Prompt / Herramienta:** Claude Code (Claude Opus 5.5). *«arrancá con el
+  #17»*. La IA trabajó con los criterios de aceptación del issue, los ADR 0011,
+  0016 y 0017, y lo que el #15 dejó anotado para la web.
+- **Código / Arquitectura generada:** páginas `/registro` y `/login`; layout con
+  sesión para `/carga`, `/dashboard` y `/asesor`, que por ahora son marcadores;
+  logout; renovación de la sesión desde el navegador; esquemas de los
+  formularios en `packages/shared`; `GET /v1/sesion` en la API.
+- **Decisiones para revisar:**
+  - **`GET /v1/sesion` es un endpoint nuevo**, que el issue no pedía. El login y
+    las páginas protegidas deciden con la misma respuesta, que ya contempla las
+    bajas: así no hay bucle entre los dos.
+  - **Cada página protegida llama a `requerirSesion()`**, además del layout,
+    porque Next no vuelve a ejecutar el layout al navegar entre páginas. Las
+    páginas de #23 y #30 tienen que conservar esa llamada.
+  - **Una falla de la API no se trata como falta de sesión:** muestra una página
+    de error en lugar de mandar al login.
+  - **Sin el cliente de Better Auth ni una librería de componentes:** son tres
+    llamadas con `fetch` y CSS propio. La única dependencia que se sumó a la web
+    es Vitest, que ya usaba el resto del repo.
+  - **La respuesta de la API se valida con el esquema de `shared`**, no con el
+    cliente tipado de Hono: es el plan B del ADR-0016, y alcanza para un
+    endpoint.
+- **Riesgos señalados por la IA:**
+  - **Sin el #5 no se puede registrar ni iniciar sesión, ni en local:** los
+    formularios llaman a `/api/auth/*` en el origen de la web, y el reenvío al
+    Worker es parte de ese issue. La IA lo había adelantado acá y Dante Barbe
+    pidió sacarlo para respetar el reparto.
+  - La consulta de la sesión usa `NEXT_PUBLIC_API_URL`, solo desde el servidor.
+    El #5 elimina esa variable: hay que cambiarla también en
+    `apps/web/src/lib/session.ts`.
+  - El ADR-0011 dice que la URL base de Better Auth es la del frontend, y desde
+    el #14 `BETTER_AUTH_URL` es la del Worker. El registro y el login funcionan
+    igual en local, pero hay que resolver la diferencia antes de desplegar.
+  - Los formularios no tienen tests automáticos de navegador: se probaron con un
+    script que no quedó en el repo.
+  - No hay verificación de email ni recuperación de contraseña. El issue no las
+    pide.
+- **Verificación técnica:** typecheck, lint, formato, build y tests del
+  monorepo. Con Edge, contra el build de producción de la web, `wrangler dev` y
+  la rama `dev` de Neon: registro, login, logout, errores en castellano,
+  redirección sin sesión en las tres páginas, renovación de la cookie, baja con
+  la sesión abierta, botón «atrás» después del logout y API caída. El navegador
+  no llamó al Worker ni una vez. Esa prueba se hizo con el reenvío del #5
+  puesto, antes de sacarlo: hay que repetirla cuando el #5 esté en `main`. No
+  se probó en Safari ni en Vercel.
+- **Validación y corrección humana:** pendiente. La escribe y la firma quien
+  apruebe el PR.

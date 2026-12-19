@@ -92,8 +92,10 @@ porque la cookie renovada no llegaría al navegador: la renueva
 El login de un usuario dado de baja, o cuyas empresas lo están todas, responde
 `403` con el código `USER_DEACTIVATED` o `COMPANY_DEACTIVATED` y no crea la
 sesión. Una sesión abierta antes de la baja sigue existiendo para Better Auth,
-pero recibe `401` en `/v1`: ante ese `401`, la web cierra la sesión
-(`POST /api/auth/sign-out`) antes de ir al login.
+pero recibe `401` en `/v1`. Por eso la web pregunta si hay sesión con
+`GET /v1/sesion`, tanto en el login como en las páginas protegidas, y no con
+`get-session`: si cada una usara una respuesta distinta, se redirigirían entre
+sí sin fin.
 
 Los repos se crean ya atados a la empresa:
 
@@ -246,6 +248,7 @@ Better Auth (`{ code, message }`), no con este. La web tiene que manejar los dos
 | Módulo | Endpoint | Qué hace | Issue |
 |---|---|---|---|
 | Auth | `/api/auth/*` | Registro, login y organizaciones; lo resuelve Better Auth | #14 |
+| | `GET /v1/sesion` | Nombre y email del usuario, y nombre de la empresa de la sesión | #17 |
 | Cuentas | `GET /v1/cuentas` · `POST /v1/cuentas` | Listar y crear cuentas | #18 |
 | | `GET /v1/categorias` · `POST /v1/categorias` · `PATCH /v1/categorias/:id` | Categorías de la empresa | #18 |
 | Imports | `POST /v1/imports` | Valida el archivo, lo guarda en R2, encola y responde `202` | #19 |

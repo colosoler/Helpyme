@@ -48,7 +48,7 @@ const base = db as unknown as BaseCalculo;
 
 const auth = (bindings: Bindings) => crearAuth(db, escrituraAtomica, configAuth(bindings));
 const resolveSesion = crearResolveSesion(auth, () => db);
-const app = createApp({ auth, resolveSesion });
+const app = createApp({ auth, resolveSesion, getDb: () => base });
 
 /** Un módulo mínimo detrás del middleware real, para ver qué llega al contexto. */
 const sonda = new Hono<AppEnv>();
@@ -113,7 +113,7 @@ async function registrar() {
     .innerJoin(schema.membresia, eq(schema.membresia.usuarioId, schema.usuario.id))
     .where(eq(schema.usuario.email, email));
   if (!fila) throw new Error("el registro no creó la membresía");
-  return { cookie, ...fila };
+  return { cookie, email, ...fila };
 }
 
 const yo = (cookie = "") => sonda.request("/v1/yo", { headers: { cookie } }, env);
@@ -165,6 +165,44 @@ describe("sesión válida", () => {
 
     const [sesion] = await db.select().from(schema.sesion).where(deAna);
     expect(sesion?.expiresAt).toEqual(vence);
+  });
+});
+
+describe("GET /v1/sesion", () => {
+  const sesionDe = (cookie = "") => app.request("/v1/sesion", { headers: { cookie } }, env);
+
+  it("devuelve los nombres del usuario y de la empresa de la sesión", async () => {
+    const ana = await registrar();
+    await registrar();
+    await db
+      .update(schema.empresa)
+      .set({ nombre: "Taller Ana" })
+      .where(eq(schema.empresa.id, ana.empresaId));
+
+    const res = await sesionDe(ana.cookie);
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      usuario: { nombre: "Ana", email: ana.email },
+      empresa: { nombre: "Taller Ana" },
+    });
+  });
+
+  it("da 401 con una baja posterior al login, aunque Better Auth conserve la sesión", async () => {
+    const ana = await registrar();
+    await db
+      .update(schema.usuario)
+      .set({ deletedAt: new Date() })
+      .where(eq(schema.usuario.id, ana.usuarioId));
+
+    const deBetterAuth = await app.request(
+      "/api/auth/get-session",
+      { headers: { cookie: ana.cookie } },
+      env,
+    );
+
+    expect(await deBetterAuth.json()).not.toBeNull();
+    await esperar401(await sesionDe(ana.cookie));
   });
 });
 

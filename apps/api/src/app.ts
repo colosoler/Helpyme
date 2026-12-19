@@ -9,6 +9,7 @@ import { noStore } from "./middleware/no-store";
 import { requestContext } from "./middleware/request-context";
 import { requireSesion, type ResolveSesion } from "./middleware/session";
 import { dashboardRoutes, type GetBaseCalculo } from "./modules/dashboard/routes";
+import { sesionRoutes } from "./modules/session/routes";
 import { crearResolveSesion } from "./resolve-session";
 import { type DatabasePing, healthRoutes } from "./routes/health";
 
@@ -54,6 +55,7 @@ export function createApp(overrides: Partial<AppDeps> = {}) {
   // Todo /v1 exige sesión: los módulos se montan en `v1`, nunca en `app`.
   const v1 = new Hono<AppEnvAutenticado>();
   v1.use("*", requireSesion(deps.resolveSesion));
+  v1.route("/sesion", sesionRoutes(deps.getDb));
   v1.route("/dashboard", dashboardRoutes(deps.getDb));
   app.route("/v1", v1);
 

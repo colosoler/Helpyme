@@ -1,17 +1,16 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Helpyme",
+  title: { default: "Helpyme", template: "%s · Helpyme" },
   description: "Asesor financiero inteligente para PyMEs",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="es-AR">
-      <body style={{ fontFamily: "system-ui, sans-serif", margin: 0, padding: "2rem 1rem" }}>
-        {children}
-      </body>
+      <body>{children}</body>
     </html>
   );
 }

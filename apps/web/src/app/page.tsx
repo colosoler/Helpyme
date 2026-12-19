@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 // Se renderiza en cada request: el estado de la API no se congela en el build.
 export const dynamic = "force-dynamic";
 
@@ -17,10 +19,18 @@ export default async function Home() {
   const apiStatus = await getApiStatus();
 
   return (
-    <main style={{ maxWidth: 640, margin: "0 auto" }}>
+    <main className="portada">
       <h1>Helpyme</h1>
       <p>Sabés cómo está tu negocio hoy, qué se viene y qué conviene hacer.</p>
-      <p>
+      <p className="acciones">
+        <Link href="/registro" className="boton">
+          Crear cuenta
+        </Link>
+        <Link href="/login" className="boton-secundario">
+          Ingresar
+        </Link>
+      </p>
+      <p className="estado">
         Estado de la API: <strong>{apiStatus}</strong>
       </p>
     </main>
