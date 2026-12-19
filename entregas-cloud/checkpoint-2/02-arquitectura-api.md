@@ -119,12 +119,12 @@ por versiones falsas, sin red.
 Los esquemas de entrada y de salida se escriben **una vez**, con Zod, en
 `packages/shared/src/schemas/`, y los usan los dos lados:
 
-- **API:** cada ruta valida con `validar()` de `middleware/validate.ts`, un
-  envoltorio de `zValidator` (`@hono/zod-validator`) con un hook compartido.
-  Una entrada inválida nunca llega al service. El hook hace falta porque, sin
-  él, `zValidator` responde por su cuenta con el resultado de Zod y ese camino
-  no pasa por el manejador de errores: la respuesta no tendría la forma de la
-  sección 5.
+- **API:** cada ruta valida con `validar()` de `middleware/validate.ts`, que
+  pasa el esquema por el `validator` de Hono (`hono/validator`) con
+  `safeParse`. Una entrada inválida nunca llega al service: `validar()`
+  responde `400 validacion` con la forma de la sección 5. No se usa
+  `@hono/zod-validator` porque obligaría a un hook para dar esa misma forma, y
+  serían una dependencia y un hook más para lo mismo.
 - **Frontend:** los formularios validan con el mismo esquema antes de enviar.
 - **Tipos:** `z.infer<…>` en los dos lados, y el cliente tipado de Hono
   (`hc<AppType>`) le da al frontend los tipos de cada ruta sin escribirlos a
@@ -225,7 +225,7 @@ Un recurso de otra empresa responde **404, no 403**: no se confirma que exista.
 | | `POST /v1/imports/:id/confirm` | Aplica las correcciones de categoría y pasa las filas válidas a `movimiento` (sección 6.1) | #22 |
 | Movimientos | `GET /v1/movimientos` | Listado con filtros por fecha, cuenta y categoría, paginado | #22 |
 | | `PATCH /v1/movimientos/:id` | Cambiar la categoría de un movimiento ya confirmado; puede generar una regla | #22 |
-| Dashboard | `GET /v1/dashboard/resumen` | Saldo, ingresos y egresos del período | #26 |
+| Dashboard | `GET /v1/dashboard/resumen` | Saldo, ingresos, egresos y resultado de caja del período, y cantidad de movimientos sin categoría | #26 |
 | | `GET /v1/dashboard/gastos-por-categoria` | Gastos agrupados por categoría | #26 |
 | | `GET /v1/dashboard/evolucion` | Ingresos y egresos por mes | #26 |
 | Chat | `POST /v1/chat` | Turno del asesor con streaming | #28 |
