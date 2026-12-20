@@ -397,8 +397,17 @@ Como riesgos pendientes, los tests todavía se ejecutan en Node y no en workerd,
     migración.
   - El número de fila que se reporta es la línea del archivo (el encabezado es
     la 1), no el índice de la fila de datos.
-- **Validación y corrección humana:** pendiente. La escribe y la firma quien
-  revise el PR.
+- **Validación y corrección humana:** probé el parser a mano con casos
+  puntuales y encontré los cinco problemas que se listan abajo: filas con más
+  o menos celdas que el encabezado, archivos que terminan dentro de comillas,
+  el signo en formatos débito/crédito, monedas extranjeras aceptadas y la
+  cuenta de destino fuera del `hash_dedup`. Pedí que cada corrección tuviera
+  su test de regresión, y los 72 tests de importación pasan. Acepto las
+  decisiones de normalización que tomó la IA y el prefijo `v1:` del hash,
+  sabiendo que un cambio de versión necesita migración. Sigue pendiente lo
+  que el issue pide: `FORMATOS_CONOCIDOS` está vacío y no hay todavía un
+  extracto real anonimizado con su formato y su test; queda registrado en el
+  #53. — @FrancoArcee
 - **Correcciones tras la revisión del PR:** el revisor ejecutó casos puntuales
   del parser y encontró cinco problemas; se corrigieron con Claude Code y cada
   uno tiene su test:
@@ -439,8 +448,15 @@ Como riesgos pendientes, los tests todavía se ejecutan en Node y no en workerd,
   - Los nombres de la API del SDK (`streamText`, `stopWhen`,
     `toUIMessageStreamResponse`, `useChat`) son los de la versión mayor
     vigente según la IA; hay que confirmarlos al instalarlo.
-- **Validación y corrección humana:** pendiente. La escribe y la firma quien
-  revise el PR de este ADR.
+- **Validación y corrección humana:** estoy de acuerdo con usar el Vercel AI
+  SDK: evita escribir a mano el bucle de herramientas y el protocolo de
+  streaming, y facilita cambiar de modelo. El problema que encontré en la
+  revisión fue que el ADR confiaba en el modo `VALIDATED` de Gemini para
+  validar los argumentos de las herramientas. Con la corrección, el ADR exige
+  validarlos en el Worker con Zod estricto o `jsonSchema(schema, { validate })`,
+  sin depender del proveedor. Nada de esto está probado todavía: no hay código
+  ni dependencias instaladas, y la verificación queda para el #27.
+  — @FrancoArcee
 - **Correcciones tras la revisión del PR:** el revisor señaló que
   `jsonSchema()` sin `validate` no valida en el servidor y que `@ai-sdk/google`
   activa `VALIDATED` con `strict: true`, no con `providerOptions`. Se corrigió
