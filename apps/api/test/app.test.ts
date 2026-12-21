@@ -9,6 +9,11 @@ const env = {
   DATABASE_URL: "postgresql://test",
 } as Bindings;
 
+// Estas rutas no usan el asesor: si alguna lo pidiera, el test falla.
+const crearModeloAsesor = () => {
+  throw new Error("el modelo del asesor no se usa en estos tests");
+};
+
 beforeEach(() => {
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -17,7 +22,7 @@ beforeEach(() => {
 describe("health checks", () => {
   it("/health responde sin tocar la base", async () => {
     const pingDatabase = vi.fn();
-    const res = await createApp({ pingDatabase }).request("/health", {}, env);
+    const res = await createApp({ crearModeloAsesor, pingDatabase }).request("/health", {}, env);
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ status: "ok", environment: "development" });
@@ -25,7 +30,11 @@ describe("health checks", () => {
   });
 
   it("/ready responde 200 cuando la base contesta", async () => {
-    const res = await createApp({ pingDatabase: async () => {} }).request("/ready", {}, env);
+    const res = await createApp({ crearModeloAsesor, pingDatabase: async () => {} }).request(
+      "/ready",
+      {},
+      env,
+    );
 
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({
@@ -38,7 +47,7 @@ describe("health checks", () => {
     const pingDatabase = async () => {
       throw new Error("connection refused");
     };
-    const res = await createApp({ pingDatabase }).request("/ready", {}, env);
+    const res = await createApp({ crearModeloAsesor, pingDatabase }).request("/ready", {}, env);
 
     expect(res.status).toBe(503);
     const body = await res.json();
@@ -49,12 +58,16 @@ describe("health checks", () => {
 
 describe("middleware", () => {
   it("devuelve X-Request-Id en cada respuesta", async () => {
-    const res = await createApp({ pingDatabase: async () => {} }).request("/health", {}, env);
+    const res = await createApp({ crearModeloAsesor, pingDatabase: async () => {} }).request(
+      "/health",
+      {},
+      env,
+    );
     expect(res.headers.get("X-Request-Id")).toMatch(/^[0-9a-f-]{36}$/);
   });
 
   it("un error no controlado no filtra el mensaje ni el stack al cliente", async () => {
-    const app = createApp({ pingDatabase: async () => {} });
+    const app = createApp({ crearModeloAsesor, pingDatabase: async () => {} });
     app.get("/boom", () => {
       throw new Error("detalle interno sensible");
     });
@@ -68,13 +81,17 @@ describe("middleware", () => {
   });
 
   it("ruta inexistente responde 404 en JSON", async () => {
-    const res = await createApp({ pingDatabase: async () => {} }).request("/nada", {}, env);
+    const res = await createApp({ crearModeloAsesor, pingDatabase: async () => {} }).request(
+      "/nada",
+      {},
+      env,
+    );
     expect(res.status).toBe(404);
     expect(await res.json()).toMatchObject({ error: "not_found" });
   });
 
   it("CORS refleja solo orígenes de la lista blanca", async () => {
-    const app = createApp({ pingDatabase: async () => {} });
+    const app = createApp({ crearModeloAsesor, pingDatabase: async () => {} });
 
     const permitido = await app.request(
       "/health",
