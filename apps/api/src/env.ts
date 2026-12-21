@@ -10,6 +10,7 @@ export interface Bindings {
   DATABASE_URL: string;
   BETTER_AUTH_SECRET?: string;
   GEMINI_API_KEY?: string;
+  GEMINI_MODEL: string;
   MERCADOPAGO_CLIENT_SECRET?: string;
 }
 

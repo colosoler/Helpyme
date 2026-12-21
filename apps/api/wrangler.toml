@@ -19,6 +19,8 @@ enabled = true
 [vars]
 ENVIRONMENT = "development"
 CORS_ALLOWED_ORIGINS = "http://localhost:3000"
+# Modelo del asesor (ADR-0010). La API key es un secreto, no va acá.
+GEMINI_MODEL = "gemini-3.8-flash"
 
 [[r2_buckets]]
 binding = "DOCUMENTOS"
@@ -48,6 +50,7 @@ name = "helpyme-api-preview"
 [env.preview.vars]
 ENVIRONMENT = "preview"
 CORS_ALLOWED_ORIGINS = "https://helpyme-git-*.vercel.app"
+GEMINI_MODEL = "gemini-3.8-flash"
 
 [[env.preview.r2_buckets]]
 binding = "DOCUMENTOS"
@@ -76,6 +79,7 @@ name = "helpyme-api-production"
 ENVIRONMENT = "production"
 # Reemplazar por el dominio definitivo de Vercel al hacer el primer deploy.
 CORS_ALLOWED_ORIGINS = "https://helpyme.vercel.app"
+GEMINI_MODEL = "gemini-3.8-flash"
 
 [[env.production.r2_buckets]]
 binding = "DOCUMENTOS"
