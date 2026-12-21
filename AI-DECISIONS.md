@@ -570,3 +570,61 @@ Como riesgos pendientes, los tests todavía se ejecutan en Node y no en workerd,
   termina resuelto con `!`. Evalué las contras: se aparta del texto del issue,
   y no garantiza por sí solo que el middleware esté montado. Ninguna favorece
   la alternativa, así que acepto el tipo aparte. — @DanteBarbe
+
+## 2026-12-20 — Orquestador del asesor con Gemini (#27)
+
+- **Problema abordado:** F10 necesita un orquestador que le declare al modelo
+  las herramientas del asesor, valide y ejecute sus llamadas contra la capa de
+  cálculo con el `empresaId` de la sesión, y devuelva una respuesta redactada
+  sobre esos datos, sin que el modelo calcule ni toque la base.
+- **Prompt / Herramienta:** Claude Code (Claude Opus 5.5). Se le pidió
+  implementar el #27 completo sobre la rama `feat/27-orquestador-asesor`,
+  cubriendo todos los criterios de aceptación, sin commitear, y proponer la
+  división del PR en commits con sus archivos.
+- **Código / Arquitectura generada:**
+  - `apps/api/src/advisor/modelo.ts`: interfaz propia `ModeloAsesor`, con los
+    contenidos en la forma de la API de Gemini, y `ErrorProveedor`.
+  - `apps/api/src/advisor/gemini.ts`: cliente REST de `generateContent` con
+    `fetch`, timeout de 30 s y sin reintentos. Usa `ADVISOR_TOOL_CONFIG`.
+  - `apps/api/src/advisor/orquestador.ts`: `responderTurno`, con llamadas en
+    paralelo (`Promise.all`), tope de 4 iteraciones, filtro de herramientas no
+    implementadas y respuesta degradada ante fallos del proveedor.
+  - `packages/shared/src/schemas/advisor.ts`: esquemas zod de los argumentos
+    (fechas reales, `desde` ≤ `hasta`, 1 a 90 días, 1 a 12 meses, sin campos
+    extra), al lado de los contratos y sin modificar `ADVISOR_TOOLS`.
+  - `GEMINI_MODEL` en `Bindings` y en los tres entornos de `wrangler.toml`, y
+    `crearModeloAsesor` en `AppDeps`.
+- **Decisiones para revisar:**
+  - Se usa la API REST con `fetch` y no el SDK `@google/genai` que nombra
+    ADR-0010: el orquestador solo necesita un `POST`, y así no se agrega una
+    dependencia al Worker. Si #28 necesita *streaming*, se evalúa ahí.
+  - Un argumento inválido o una herramienta no disponible vuelven al modelo
+    como `functionResponse` con `{ error }`, y quedan en `llamadas` para que
+    #28 los persista en `tool_calls`.
+  - La fecha actual viaja como primera parte del turno del usuario
+    (`Fecha actual: YYYY-MM-DD`), no en el *system prompt*.
+- **Riesgos señalados por la IA:**
+  - No se probó contra la API real de Gemini: el formato del pedido
+    (`parametersJsonSchema`, modo `VALIDATED`, `id` en `functionResponse`) sale
+    de la documentación y los tests usan un modelo falso. Hay que hacer una
+    prueba manual con una API key de desarrollo y datos inventados.
+  - Un error de la base durante una herramienta no degrada la respuesta: se
+    propaga para que el manejador de errores de la ruta (#28) responda 500.
+  - El *system prompt* es el control más débil (ADR-0010). Falta el set de
+    preguntas de evaluación con respuesta esperada.
+- **Verificación técnica:** pasaron lint, formato, typecheck y los tests del
+  monorepo, incluidos los nuevos del orquestador, del cliente de Gemini y de
+  los esquemas de argumentos.
+- **Validación y corrección humana:** contrasté cada criterio de aceptación
+  del #27 con el código y los tests. El orquestador no importa el cliente de
+  base: recibe una `BaseCalculo` y solo llama a las funciones de
+  `calculation/finanzas.ts`, siempre con el `empresaId` del turno. El test con
+  modelo falso lo confirma: el modelo manda otra empresa en los argumentos, la
+  llamada se rechaza por el esquema estricto y la consulta que sí se ejecuta
+  lleva solo el `empresaId` de la sesión. Revisé que la búsqueda de la
+  herramienta use `Object.hasOwn` y no `in`, para que un nombre como
+  `toString` no resuelva al prototipo. Verifiqué que el *system prompt* no
+  tenga fechas ni datos del usuario, que un fallo del proveedor haga un solo
+  intento y que los logs lleven solo nombres y estados, sin montos ni texto
+  del usuario. Acepto usar `fetch` en lugar del SDK de ADR-0010: no cambia la
+  arquitectura y evita una dependencia. — @FrancoArcee
