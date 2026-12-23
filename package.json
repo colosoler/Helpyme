@@ -24,7 +24,7 @@
     "db:migrate": "npm run migrate --workspace @helpyme/db"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.10",
+    "@biomejs/biome": "2.6.11",
     "@types/node": "^22.10.2",
     "typescript": "^5.7.2"
   },
