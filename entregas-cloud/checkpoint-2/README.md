@@ -3,7 +3,9 @@
 > **Hito:** Checkpoint 2 del TPI · **Fecha de entrega:** 09/11/2026
 > **Proyecto:** Helpyme — Asesor Financiero Inteligente para PyMEs
 > **Línea base:** [Checkpoint 1 — Definición de Arquitectura](../checkpoint-1/README.md)
-> **Estado:** en curso
+> **Estado:** entregado. Lo que quedó pendiente pasa al
+> [plan de la Defensa Final](../defensa-final/01-plan.md); las tablas de esta
+> carpeta se conservan como estaban al entregar.
 
 La consigna pide para este hito: *«Sistema con infraestructura desplegada,
 backend operativo y pruebas de integración»*. Esta carpeta reúne el plan de
