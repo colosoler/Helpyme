@@ -43,8 +43,8 @@ escriben una vez en Zod dentro de `packages/shared`.** El detalle está en
    dashboard y el asesor. Las reglas de negocio viven solo en los services y en
    `calculation`.
 2. **Contratos:** esquemas Zod en `packages/shared/src/schemas/`. La API valida
-   con `@hono/zod-validator`, siempre a través de un hook compartido que
-   emite la forma de error común, y el frontend usa los mismos esquemas en los
+   con `validar()`, que pasa el esquema por el `validator` de Hono y emite la
+   forma de error común, y el frontend usa los mismos esquemas en los
    formularios. Los tipos de las respuestas llegan al frontend con el cliente
    tipado de Hono (`hc<AppType>`); los errores globales se tipan con el
    esquema `errorApi`, porque `hc` no los infiere. `shared` contiene solo validación de forma y
